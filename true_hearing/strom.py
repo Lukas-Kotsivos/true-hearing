@@ -161,6 +161,9 @@ class HoerStrom:
         self.selbst = False                         # Anima spricht gerade selbst
         self.ueber_seit, self.ueber_laut, self.ueber_still = None, 0.0, 0.0
         self.dazwischen_gemeldet = False
+        self.ref_db, self.ref_ab = None, 0.0                 # abgespielter eigener Ton (Rahmen-Lautstärke)
+        self.echo_mic, self.echo_ref, self.echo_d, self.echo_g = [], [], None, None
+        self.ende_eigen = False                             # letzter Redebeitrag war ihr eigenes Echo
         self.wechsel = Wechsel(self.melden, lambda: self._grenzton(self.phrase), self._wortlage)
 
     # ---------- Eingang ----------
@@ -269,7 +272,7 @@ class HoerStrom:
         self.ws_woerter = fertig
         self._sinn_pruefen(fertig)
         self.ws_text = " ".join(alle)
-        if self.ende_gemeldet and not self.spricht and self.ws_text != self.letztes_ende:
+        if self.ende_gemeldet and not self.spricht and self.ws_text != self.letztes_ende and not self.ende_eigen:
             self.letztes_ende = self.ws_text                     # Nachzügler nach dem Ende
             self.melden(_reparatur({"art": "ende_ergaenzt", "text": self.letztes_ende}, self._mit_zoegern))
             return
@@ -332,17 +335,83 @@ class HoerStrom:
             self.eigen_bis = self.zeit_s + 2.0                   # Nachhall und Echo-Reste
             if self.eigen_text.rstrip().endswith("?"):
                 self.frage_zeit = self.zeit_s
+        if bool(an) != self.selbst:
+            self.ueber_seit, self.ueber_laut, self.ueber_still = None, 0.0, 0.0
+            self.dazwischen_gemeldet = False
         self.selbst = bool(an)
-        self.ueber_seit, self.ueber_laut, self.ueber_still = None, 0.0, 0.0
-        self.dazwischen_gemeldet = False
 
     def blick_setzen(self, auf_mich):
         """Kamera (später): sieht die Person sie gerade an? None = unbekannt."""
         self.blick = None if auf_mich is None else (bool(auf_mich), self.zeit_s)
 
+    def eigenton(self, ton, ab_s=0.0):
+        """Efferenzkopie als Klang: der Ton, den sie gerade abspielt (16 kHz). Das Ohr sagt daraus voraus, wie laut
+        ihr eigenes Echo im Mikrofon gleich ankommt, und zählt fürs Dazwischenreden nur, was darüber hinausgeht
+        (wie die Hörrinde, die beim Sprechen die erwartete eigene Stimme dämpft). ab_s: Abspielbeginn ab jetzt."""
+        ton = np.asarray(ton, np.float32)
+        n = len(ton) // RAHMEN
+        if n == 0:
+            return
+        fr = ton[: n * RAHMEN].reshape(n, RAHMEN)
+        betont = np.diff(fr, axis=1, prepend=fr[:, :1])
+        dbs = 10 * np.log10(np.mean(betont ** 2, axis=1) + 1e-10)
+        schritt = RAHMEN / self.rate
+        ab = self.zeit_s + float(ab_s)
+        if self.ref_db is None or ab > self.ref_ab + len(self.ref_db) * schritt + 5.0:
+            self.ref_db, self.ref_ab = dbs, ab
+            self.echo_mic, self.echo_ref, self.echo_d, self.echo_g = [], [], None, None
+            return
+        start = int(round((ab - self.ref_ab) / schritt))
+        if start < 0:
+            dbs = dbs[-start:]
+            start = 0
+        ende = start + len(dbs)
+        if ende > len(self.ref_db):
+            self.ref_db = np.concatenate([self.ref_db, np.full(ende - len(self.ref_db), -100.0)])
+        self.ref_db[start:ende] = np.maximum(self.ref_db[start:ende], dbs)
+
+    def _echo_erwartet(self, db):
+        """Wie laut wäre ihr eigenes Echo in diesem Rahmen? Verzögerung (0 bis 0,3 s) und Dämpfung lernt es aus
+        dem Vergleich Mikrofon gegen abgespielten Ton; bis das eingemessen ist (etwa 0,2 s), zählt nichts als Unterbrechung."""
+        if self.ref_db is None:
+            return None
+        schritt = RAHMEN / self.rate
+        i = int(round((self.zeit_s - self.ref_ab) / schritt))
+        if i < 0 or i - 30 >= len(self.ref_db):
+            return None
+        idx = np.arange(i, i - 31, -1)                           # Verzögerung 0 .. 30 Rahmen
+        ok = (idx >= 0) & (idx < len(self.ref_db))
+        fenster = np.full(31, -100.0)
+        fenster[ok] = self.ref_db[idx[ok]]
+        self.echo_mic.append(db)
+        self.echo_ref.append(fenster)
+        self.echo_mic, self.echo_ref = self.echo_mic[-150:], self.echo_ref[-150:]
+        if len(self.echo_mic) >= 20 and (self.echo_d is None or len(self.echo_mic) % 10 == 0) and not self.dazwischen_gemeldet \
+                and (self.ueber_seit is None or self.echo_d is None):
+            m, rf = np.array(self.echo_mic), np.array(self.echo_ref)
+            best = None
+            for d in range(rf.shape[1]):
+                lautr = rf[:, d] > -60
+                if lautr.sum() < 10:
+                    continue
+                diff = m[lautr] - rf[lautr, d]
+                g = float(np.median(diff))
+                streu = float(np.median(np.abs(diff - g)))
+                if best is None or streu < best[0]:
+                    best = (streu, d, g)
+            if best is not None:
+                _, self.echo_d, self.echo_g = best
+        if self.echo_d is None:
+            return None if fenster.max() <= -60 else float("inf")
+        lo, hi = max(0, self.echo_d - 2), min(30, self.echo_d + 2)
+        return float(fenster[lo:hi + 1].max()) + self.echo_g
+
     def _ueberlappung(self, db):
         schritt = RAHMEN / self.rate
+        erwartet = self._echo_erwartet(db)
         laut = db > self.boden + 15                              # höhere Schwelle: Reste der eigenen Stimme
+        if erwartet is not None:
+            laut = laut and db > erwartet + 8                    # nur, was ihr eigenes Echo deutlich übersteigt
         if laut:
             if self.ueber_seit is None:
                 self.ueber_seit, self.ueber_laut = self.zeit_s, 0.0
@@ -643,7 +712,7 @@ class HoerStrom:
             roh = getattr(self, "letztes_ende_roh", self.letztes_ende)
             if self.anpassung is not None and neu:
                 self.anpassung.lernen(unterschiede(roh, neu))
-            if neu and neu != self.letztes_ende and _woerter(neu) != _woerter(self.letztes_ende):
+            if neu and neu != self.letztes_ende and _woerter(neu) != _woerter(self.letztes_ende) and not self.ende_eigen:
                 m = {"art": "ende_ergaenzt", "text": neu, "nachgeprueft": True}
                 u = unterschiede(self.letztes_ende, neu)
                 if u:
@@ -712,14 +781,19 @@ class HoerStrom:
             from . import adressat
             anteil = adressat.eigenanteil(self.letztes_ende, self.eigen_text) if (
                 self.selbst or (self.beitrag_beginn if self.beitrag_beginn is not None else self.zeit_s) <= self.eigen_bis) else 0.0
-            if (wer and wer[0] == adressat.SELBST and wer[2]) or (anteil >= 0.6 and len(adressat.woerter(self.letztes_ende)) >= 2):
+            in_ihrer_zeit = self.selbst or (self.beitrag_beginn if self.beitrag_beginn is not None else self.zeit_s) <= self.eigen_bis
+            n_w = len(adressat.woerter(self.letztes_ende))
+            if (wer and wer[0] == adressat.SELBST and wer[2]) or (anteil >= 0.6 and n_w >= 2) or \
+                    (anteil == 1.0 and n_w == 1) or (in_ihrer_zeit and n_w == 0):
                 # Efferenzkopie passt: das war sie selbst (Echo-Rest), nicht er
                 self.melden({"art": "eigen", "text": self.letztes_ende, "anteil": round(anteil, 2)})
+                self.ende_eigen = True
                 self.phrasen, self.geprueft, self.beitrag_ton = [], set(), []
                 self.beitrag_zahl += 1
                 self.beitrag_beginn = None
                 return
             m["quelle"] = "aussen"
+            self.ende_eigen = False
             jetzt = self.zeit_s
             personen = sum(1 for t in self.stimmen_zeit.values() if jetzt - t <= 60.0) or 1
             blick = self.blick[0] if self.blick and jetzt - self.blick[1] <= 3.0 else None

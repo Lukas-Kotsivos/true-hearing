@@ -144,6 +144,29 @@ class TestUeberlappung(unittest.TestCase):
         self.assertIn("rueckmeldung", arten)
         self.assertNotIn("dazwischen", arten)
 
+    def _echo_lauf(self, er_redet):
+        m = []
+        s = HoerStrom(schnell=schein, melden=m.append, hintergrund=False)
+        rausch = lambda n: np.random.default_rng(4).standard_normal(n).astype(np.float32) * 0.001
+        s.hinein(rausch(R))
+        sie = np.concatenate([np.concatenate([silbe(0.18) * 8, np.zeros(int(0.03 * R), np.float32)]) for _ in range(14)])
+        s.selbst_spricht(True, "das ist ein langer satz von mir")
+        s.eigenton(sie)
+        echo = np.concatenate([np.zeros(int(0.1 * R), np.float32), 0.3 * sie])          # Lautsprecher-Echo, 0,1 s später
+        y = echo + rausch(len(echo))
+        if er_redet:
+            er = np.concatenate([silbe(0.2, 220.0) * 30 for _ in range(6)])
+            y[int(1.5 * R):int(1.5 * R) + len(er)] += er
+        for i in range(0, len(y), 320):
+            s.hinein(y[i:i + 320])
+        return [x["art"] for x in m]
+
+    def test_eigenes_echo_ist_kein_dazwischen(self):
+        self.assertNotIn("dazwischen", self._echo_lauf(False))
+
+    def test_dazwischen_trotz_echo(self):
+        self.assertIn("dazwischen", self._echo_lauf(True))
+
 
 def aeh(d=0.45, f0=120.0):
     """Gefülltes Zögern: gleichbleibender Vokal (Formanten wie "ä"), leichtes Zittern der Tonhöhe."""

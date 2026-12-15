@@ -10,6 +10,8 @@
   POST /live/<id>/das_war?name=x  letzten Redebeitrag dieser Person zuordnen (Stimme dazulernen)
   POST /live/<id>/spricht      {"an": true|false, "text": "was sie sagt"}: Anima spricht gerade (Meldungen
                                "dazwischen", "rueckmeldung"; mit text erkennt das Ohr ihr eigenes Echo: "eigen")
+  POST /live/<id>/eigenton?ab_s=0  abgespielter eigener Ton (pcm16, 16 kHz, mono), ab_s = Abspielbeginn ab jetzt:
+                               Bezug, um ihr Echo im Mikrofon nicht als Dazwischenreden zu zählen
   POST /live/<id>/blick        {"auf_mich": true|false|null}: Kamera, sieht die Person sie an (später)
   POST /live/<id>/ende         Schluss: restliche Meldungen + Auswertung beider Hälften der ganzen Aufnahme
 Start: python3 -m true_hearing.dienst   (Port über TRUE_HEARING_PORT)"""
@@ -182,6 +184,14 @@ class Anfrage(BaseHTTPRequestHandler):
                 except (ValueError, AttributeError):
                     return self._senden(400, {"fehler": "JSON {\"an\": true|false} erwartet"})
                 e["strom"].selbst_spricht(an, text if isinstance(text, str) else None)
+                return self._senden(200, {"meldungen": live_neu(e)})
+            if len(teile) > 3 and teile[3] == "eigenton":
+                try:
+                    ab = float((parse_qs(url.query).get("ab_s") or ["0"])[0])
+                except ValueError:
+                    ab = 0.0
+                roh = self.rfile.read(n) if n else b""
+                e["strom"].eigenton(np.frombuffer(roh[: len(roh) // 2 * 2], dtype=np.int16).astype(np.float32) / 32768.0, ab)
                 return self._senden(200, {"meldungen": live_neu(e)})
             if len(teile) > 3 and teile[3] == "blick":
                 try:
