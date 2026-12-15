@@ -76,3 +76,23 @@ Measured on 15 recordings: 3 speakers, each fast, slow, with thinking pauses, qu
 Prosody alone reaches human timing but cannot tell a sentence boundary inside a turn from the turn end. This matches the finding that words announce the end and prosody confirms it. The remaining ~0.3 s comes from recogniser latency; the brain avoids it by predicting the end. Next: a cohort word recogniser with lower latency, and end prediction by the planner.
 
 Deutsch kurz: Ton allein 0,3 s, aber Fehlstarts an Satzgrenzen; mit Wortlaut 0,55 s und keine Fehlstarts mehr nach Kommas. Rest-Lücke = Verzögerung des Erkenners.
+
+
+## 7. Stimmen erkennen: hilft eine innere Durchschnittsstimme? (15.12.2026)
+**Frage:** Im Gehirn wird eine Stimme als Abstand zu einer gelernten Durchschnittsstimme kodiert (Latinus und Belin 2013). Wird die Erkennung besser, wenn man jeden Stimmabdruck um eine solche Norm verschiebt?
+
+**Aufbau:**
+- Daten: EmoDB, 10 Sprecher, 535 Sätze in 7 Gefühlen.
+- Anlernen mit 3 neutralen Sätzen je Person. Geprüft an allen übrigen Sätzen.
+- Die Norm stammt aus den jeweils anderen 5 Sprechern (zwei Hälften über Kreuz).
+- Skript: `versuche/norm_stimme.py`.
+
+| | gleiche Person (Median, 10-90 %) | andere | Gleichfehler | erkannt bei 1 % Verwechslung |
+|---|---|---|---|---|
+| ohne Norm | 0,58 (0,42-0,77) | 0,12 (-0,01-0,30) | 4,1 % | 90 % |
+| mit Norm aus 5 Stimmen | 0,57 (0,39-0,77) | 0,09 (-0,08-0,30) | 5,9 % | 84 % |
+
+**Befund:**
+- Die eigene Norm aus wenigen Stimmen verschlechtert die Erkennung.
+- Das Stimmabdruck-Modell hat seinen Stimmraum schon an über 7.000 Stimmen gelernt. Die Durchschnittsstimme steckt also schon in ihm, so wie ein Mensch seine Norm aus allen je gehörten Stimmen bildet.
+- Gefühlvoll gesprochene Sätze liegen viel tiefer als ruhige: im Median 0,58 statt etwa 0,75. Darum gilt jetzt ab 0,45 eine Vermutung, ab 0,68 eine sichere Zuordnung, und die Wahrscheinlichkeit mit Vorwissen entscheidet knappe Fälle.

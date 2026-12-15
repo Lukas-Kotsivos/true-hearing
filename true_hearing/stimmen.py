@@ -19,12 +19,15 @@ import numpy as np
 
 RATE = 16000
 # Gemessen 15.12. (PC, WeSpeaker ResNet34, je Phrase 1-4 s): gleiche Person 0,69-0,81 (im Rauschen ab 0,55),
-# andere Frau gegen sie 0,52-0,62. Darum: ab 0,68 sicher, 0,55-0,68 nur Vermutung ("sicher": False).
+# andere Frau gegen sie 0,52-0,62. EmoDB (10 Sprecher, gefühlvoll gesprochen, versuche/norm_stimme.py): gleiche
+# Person im Mittel nur 0,58 (jede zehnte unter 0,42), andere 0,12 (neun von zehn unter 0,30): eine aufgeregte oder
+# traurige Stimme klingt deutlich anders. Darum: ab 0,68 sicher, 0,45-0,68 nur Vermutung ("sicher": False), und die
+# Wahrscheinlichkeit mit Vorwissen entscheidet die knappen Fälle.
 SCHWELLE_SICHER = 0.68              # Ähnlichkeit (Kosinus), ab der eine Stimme sicher dieselbe Person ist
-SCHWELLE_BEKANNT = 0.55             # darunter nie diese Person; dazwischen nur Vermutung
+SCHWELLE_BEKANNT = 0.45             # darunter nie diese Person; dazwischen nur Vermutung
 SCHWELLE_UNBEKANNT = 0.68           # unbekannte Stimmen zusammenfassen
 STEIL = 25.0                        # wie stark Ähnlichkeit in Wahrscheinlichkeit umschlägt
-UNBEKANNT_WERT = 0.6                # so ähnlich klingt "irgendwer Neues" im Mittel
+UNBEKANNT_WERT = 0.5                # Ähnlichkeit, bei der "jemand Neues" und "diese Person" gleich wahrscheinlich sind
 WAHRSCHEINLICH_SICHER = 0.7         # darunter: zwei Personen kommen in Frage, nachfragen lohnt
 
 
@@ -146,7 +149,7 @@ class Stimmen:
         """Mit welcher Wahrscheinlichkeit ist es welche Person? -> {name: p}, Summe 1, absteigend.
         Klang (Ähnlichkeit) und Vorwissen (wer war gerade da, mit wem redet sie) werden verrechnet wie im Gehirn:
         Erwartung mal Sinneseindruck (Bayes). "unbekannt" steht für eine Stimme, die sie noch nicht kennt.
-        Steilheit K: 0,15 Ähnlichkeit Unterschied (gemessen: gleiche Person 0,75, andere Frau 0,6) = Faktor 40."""
+        Steilheit: 0,15 Ähnlichkeit Unterschied = Faktor 40."""
         if v is None:
             return {}
         vorwissen = vorwissen or {}
