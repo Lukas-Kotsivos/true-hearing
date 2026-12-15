@@ -6,6 +6,8 @@ Ein Modell des menschlichen Hörwegs für KI-Systeme, Station für Station nach 
 
 True Hearing ist ein Schwesterprojekt von [Anima](https://github.com/eltkeyyy/anima) und dient dort als Hörmodul. Ziel ist, die *Funktion* jeder Station nachzubilden, nicht ihren biologischen Aufbau.
 
+Wie Anima wird es von einem unabhängigen Forscher betrieben und privat finanziert. Dahinter stehen kein Unternehmen und keine Einrichtung.
+
 ## Warum zwei Hälften
 
 Ein einzelnes Analysefenster kann nicht zugleich zeitlich und in der Tonhöhe genau sein. Das Gehirn teilt die Arbeit deshalb auf (Zatorre u. a. 2002, Poeppel 2003, Albouy u. a. 2020):
