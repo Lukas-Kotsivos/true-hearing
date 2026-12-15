@@ -12,6 +12,7 @@ Ehrlich: Valenz allein aus dem Ton ist auch beim Menschen unsicher; der Wert ist
 """
 import os
 import threading
+import time
 
 import numpy as np
 
@@ -76,6 +77,32 @@ def vorhanden():
         return False
 
 
+HALTEN_S = float(os.environ.get("TRUE_HEARING_GEFUEHL_HALTEN_S", "90"))   # so lange nach dem letzten Satz geladen
+
+
+def _freigabe_planen():
+    """Modell (1,4 GB) wieder freigeben, wenn eine Weile niemand spricht; wird beim nächsten Satz neu geladen
+    (ein paar Sekunden, die Meldung kommt ohnehin erst nach dem Redeende). 0 = immer geladen lassen."""
+    if HALTEN_S <= 0 or _GELADEN.get("uhr"):
+        return
+
+    def pruefen():
+        while True:
+            time.sleep(min(30.0, HALTEN_S / 2))
+            with _SPERRE:
+                if "m" not in _GELADEN:
+                    _GELADEN.pop("uhr", None)
+                    return
+                if time.monotonic() - _GELADEN.get("zuletzt", 0) >= HALTEN_S:
+                    _GELADEN.pop("m", None)
+                    _GELADEN.pop("uhr", None)
+                    import gc
+                    gc.collect()
+                    return
+    _GELADEN["uhr"] = threading.Thread(target=pruefen, daemon=True)
+    _GELADEN["uhr"].start()
+
+
 def bewerten(ton, rate=16000):
     """-> {"erregung", "bestimmtheit", "valenz"} je 0 bis 1 (0,5 = neutral), oder None ohne Modell."""
     if len(ton) < rate * 0.5 or not verfuegbar():
@@ -85,4 +112,6 @@ def bewerten(ton, rate=16000):
         x = proz(np.asarray(ton, np.float32)[: rate * 20], sampling_rate=rate, return_tensors="pt").input_values
         with torch.no_grad():
             a, d, v = modell(x)[0].tolist()                       # Reihenfolge laut Modellkarte: arousal, dominance, valence
+        _GELADEN["zuletzt"] = time.monotonic()
+    _freigabe_planen()
     return {"erregung": round(float(a), 3), "bestimmtheit": round(float(d), 3), "valenz": round(float(v), 3)}

@@ -5,6 +5,8 @@ mkdir -p laufzeit
 PORT="${TRUE_HEARING_PORT:-8794}"; WPORT="${TRUE_HEARING_WORTFELD_PORT:-8793}"
 VENV="${TRUE_HEARING_VENV:-$HOME/.local/true-hearing/venv}"
 export HF_HOME="${HF_HOME_TRUE_HEARING:-$HOME/.local/true-hearing/hf}"
+# Gesamtbetrieb mit Anima: laufzeit/wortfeld_modell kann ein kleineres Nachprüf-Modell nennen (spart RAM)
+[ -s laufzeit/wortfeld_modell ] && export TRUE_HEARING_WORTFELD_MODELL="$(head -1 laufzeit/wortfeld_modell)"
 if [ -x "$VENV/bin/python" ] && ! curl -s -m 1 "http://127.0.0.1:$WPORT/health" >/dev/null; then
   TRUE_HEARING_WORTFELD_PORT=$WPORT HF_HUB_OFFLINE=1 nohup nice -n 5 setsid "$VENV/bin/python" -m true_hearing.wortfeld_dienst > laufzeit/wortfeld.log 2>&1 &
   echo $! > laufzeit/wortfeld.pid
