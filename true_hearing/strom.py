@@ -46,6 +46,7 @@ from .reparatur import bereinigen
 from .wechsel import Wechsel
 
 RAHMEN = 160                      # 10 ms
+STIMMHAFT_FLACH = 0.3             # Spektrum flacher als das: rauschhaft (Husten, Räuspern, Zischlaut), keine Stimme
 OFFENE_ENDEN = {"und", "oder", "aber", "weil", "dass", "wenn", "der", "die", "das", "den", "dem", "des", "ein", "eine",
                 "einen", "einem", "einer", "mit", "für", "von", "zu", "zum", "zur", "in", "im", "an", "auf", "bei",
                 "ich", "du", "er", "sie", "es", "wir", "ihr", "mein", "dein", "sein", "also", "ähm", "äh", "hm",
@@ -160,6 +161,9 @@ class HoerStrom:
         self.ruhig_s, self.ruhig_start = 0.0, 0.0
         self.zoegern = []                           # [start, ende, wortstelle] im laufenden Redebeitrag
         self.letzter_rahmen = np.zeros(RAHMEN, np.float32)
+        self.rahmen_stimmhaft = False               # hat der letzte Rahmen Obertöne (Stimme)?
+        self.weiter_offen = None                    # "weiter" wartet auf Stimme (kein Husten)
+        self.phrase_stimmhaft = 0                   # so viele stimmhafte Rahmen in der laufenden Phrase
         self.selbst = False                         # Anima spricht gerade selbst
         self.ueber_seit, self.ueber_laut, self.ueber_still = None, 0.0, 0.0
         self.dazwischen_gemeldet = False
@@ -195,6 +199,9 @@ class HoerStrom:
         self.wechsel.rahmen(self.zeit_s, laut, db)
         if self.selbst:
             self._ueberlappung(db)
+        if laut and self.weiter_offen and self.phrase_stimmhaft >= 5:
+            self.melden(self.weiter_offen)
+            self.weiter_offen = None
         if laut:
             self.phrase = np.concatenate([self.phrase, r])
             self.pegel.append(db)
@@ -216,13 +223,14 @@ class HoerStrom:
                     # neuer Redebeitrag: Wörter ab hier gehören zu ihm
                     self.beitrag_start = self.ws_alle_n
                     self.ws_woerter, self.ws_text, self.ws_offen, self.ws_phrasen_bis = [], "", "", 0
+                # "weiter" erst, wenn Stimme kommt (5 stimmhafte Rahmen): ein Husten soll keine Antwort verwerfen
                 if self.ende_gemeldet and self.zeit_s - self.ende_zeit < 3.0:
                     # Er redet doch weiter: wer schon antworten wollte, hält inne (Sprecherwechsel-Reparatur)
-                    self.melden({"art": "weiter", "nach_ende_s": round(self.zeit_s - self.ende_zeit, 2)})
+                    self.weiter_offen = {"art": "weiter", "nach_ende_s": round(self.zeit_s - self.ende_zeit, 2)}
                 elif self.wechsel.los and self.zeit_s - self.wechsel.los_zeit < 3.0:
-                    self.melden({"art": "weiter", "nach_los_s": round(self.zeit_s - self.wechsel.los_zeit, 2)})
+                    self.weiter_offen = {"art": "weiter", "nach_los_s": round(self.zeit_s - self.wechsel.los_zeit, 2)}
                 elif self.wechsel.bereit:
-                    self.melden({"art": "weiter", "nach_bereit": True})   # bereitgelegte Antwort verwerfen
+                    self.weiter_offen = {"art": "weiter", "nach_bereit": True}   # bereitgelegte Antwort verwerfen
                 if self.ende_gemeldet:
                     self.sinn_n = 0
                     self.zoegern = []
@@ -292,8 +300,14 @@ class HoerStrom:
         if not laut:
             self._zoegern_ende()
             self.spektrum_alt = None
+            self.rahmen_stimmhaft = False
             return
         leistung = np.abs(np.fft.rfft(stueck * _FENSTER)) ** 2
+        band = leistung[2:80] + 1e-12                            # 100 Hz bis 4 kHz
+        flach = float(np.exp(np.mean(np.log(band))) / np.mean(band))
+        self.rahmen_stimmhaft = flach < STIMMHAFT_FLACH         # Obertöne statt Rauschen: Stimme, kein Husten
+        if self.rahmen_stimmhaft:
+            self.phrase_stimmhaft += 1
         sp = np.log(np.add.reduceat(leistung, _KANTEN)[:-1] / np.diff(_KANTEN) + 1e-9)   # Klanghülle in 12 Bändern
         if self.spektrum_alt is not None:
             fluss = float(np.mean(np.abs(sp - self.spektrum_alt)))
@@ -411,7 +425,7 @@ class HoerStrom:
     def _ueberlappung(self, db):
         schritt = RAHMEN / self.rate
         erwartet = self._echo_erwartet(db)
-        laut = db > self.boden + 15                              # höhere Schwelle: Reste der eigenen Stimme
+        laut = db > self.boden + 15 and self.rahmen_stimmhaft    # höhere Schwelle; Husten/Räuspern zählt nicht
         if erwartet is not None:
             laut = laut and db > erwartet + 8                    # nur, was ihr eigenes Echo deutlich übersteigt
         if laut:
@@ -530,6 +544,22 @@ class HoerStrom:
             except Exception:
                 text = " ".join(self.hypo)
         rechen = self.uhr() - t0
+        laut_n = max(1, len(self.pegel))
+        if len(ton) < self.rate * 1.0 and self.phrase_stimmhaft / laut_n < 0.25:
+            # Husten, Räuspern, Niesen: kurzer Stoß ohne Obertöne. Das Gehirn ordnet so etwas nicht der Sprache zu
+            # (keine Wörter, kein Redeende, kein Stimmabdruck), nimmt es aber wahr
+            self.melden({"art": "husten", "dauer_s": round(len(ton) / self.rate, 2),
+                         "stimmhaft": round(self.phrase_stimmhaft / laut_n, 2)})
+            self.phrase = np.zeros(0, np.float32)
+            self.pegel, self.hypo_alt, self.hypo, self.erkannt = [], [], [], 0
+            self.laut_bis, self.hypo_bis, self.hypo_text = 0, -1, ""
+            self.phrase_stimmhaft = 0
+            self.weiter_offen = None
+            if not self.phrasen:
+                self.beitrag_beginn = None
+            self._ende_pruefen()
+            return
+        self.phrase_stimmhaft = 0
         for i in range(self.erkannt, len(_woerter(text))):
             self.melden({"art": "wort", "wort": _woerter(text)[i], "nr": i, "gehoert_bis_s": round(self.zeit_s, 2),
                          "rechen_s": round(rechen, 3)})

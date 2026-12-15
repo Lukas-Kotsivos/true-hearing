@@ -168,6 +168,43 @@ class TestUeberlappung(unittest.TestCase):
         self.assertIn("dazwischen", self._echo_lauf(True))
 
 
+def husten(d=0.3, seed=5):
+    """Hustenstoß: plötzlicher, breitbandiger Rauschstoß ohne Obertöne, schnell abklingend."""
+    n = int(d * R)
+    x = np.random.default_rng(seed).standard_normal(n)
+    f = np.fft.rfftfreq(n, 1 / R)
+    x = np.fft.irfft(np.fft.rfft(x) * ((f > 200) & (f < 5000)), n)
+    return (x / np.abs(x).max() * 0.3 * np.exp(-np.arange(n) / (0.08 * R))).astype(np.float32)
+
+
+class TestHusten(unittest.TestCase):
+    def test_husten_nach_satz_ist_kein_weiter_und_kein_zweites_ende(self):
+        m = []
+        s = HoerStrom(schnell=schein, melden=m.append, hintergrund=False)
+        rausch = lambda n: np.random.default_rng(6).standard_normal(n).astype(np.float32) * 0.001
+        y = np.concatenate([np.zeros(int(0.5 * R), np.float32), stimme(), husten(), np.zeros(int(0.4 * R), np.float32),
+                            husten(0.25, 7), np.zeros(int(1.5 * R), np.float32)])
+        y = y + rausch(len(y))
+        for i in range(0, len(y), 320):
+            s.hinein(y[i:i + 320])
+        arten = [x["art"] for x in m]
+        self.assertIn("husten", arten)
+        self.assertEqual(arten.count("ende"), 1)
+        self.assertNotIn("weiter", arten)
+
+    def test_husten_beim_sprechen_ist_kein_dazwischen(self):
+        m = []
+        s = HoerStrom(schnell=schein, melden=m.append, hintergrund=False)
+        rausch = lambda n: np.random.default_rng(6).standard_normal(n).astype(np.float32) * 0.001
+        s.hinein(rausch(R))
+        s.selbst_spricht(True)
+        y = np.concatenate([husten(0.45), np.zeros(int(0.1 * R), np.float32), husten(0.4, 8), np.zeros(R, np.float32)])
+        y = y + rausch(len(y))
+        for i in range(0, len(y), 320):
+            s.hinein(y[i:i + 320])
+        self.assertNotIn("dazwischen", [x["art"] for x in m])
+
+
 def aeh(d=0.45, f0=120.0):
     """Gefülltes Zögern: gleichbleibender Vokal (Formanten wie "ä"), leichtes Zittern der Tonhöhe."""
     t = np.arange(int(d * R)) / R
