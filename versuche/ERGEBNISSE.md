@@ -59,3 +59,20 @@ Recordings played in real time (20 ms pieces) on the CPU of a home PC while othe
 Human reference: words are recognised about 200 to 300 ms after onset, often before they end; the gap between turns is about 200 ms (Gwilliams 2022, Levinson and Torreira 2015).
 
 Full listening path (`strom_diagnose.py`, streaming recogniser inside `HoerStrom`, 6 recordings, 3 threads): text complete in all 6, end of turn reported 0.8 to 1.0 s after the speaker stopped (0.35 s pause rule + look-ahead + compute), recogniser at most 0.6 to 0.8 s behind the sound, about 1.1 CPU cores. With 6 threads while another program used two cores, the recogniser fell 3.8 s behind; therefore 3 threads.
+
+## 6. When is it my turn? / Wann bin ich dran? (`startsignal.py`, module `true_hearing/wechsel.py`)
+
+Humans answer about 0.1–0.3 s after the other speaker stops. They plan the answer while listening, starting about 0.5 s after the critical information (Bögels et al. 2015, Castellucci et al. 2022). Turn-final cues, mainly prosodic, trigger the start (Barthel et al. 2017). Several cues add up (Gravano & Hirschberg 2011).
+
+Measured on 15 recordings: 3 speakers, each fast, slow, with thinking pauses, quiet telephone and noise at 10 dB. The real streaming recogniser was used and the audio was replayed in real time.
+
+| Signal | After speech end | Fired inside the turn |
+|---|---|---|
+| `bereit` (prosody only: boundary tone, quieter, lengthened, expected syllable missing) | median 0.29 s | 16, at sentence boundaries inside multi-sentence turns |
+| `los`, prosody only (first attempt) | 0.31 s | 10, some after a comma |
+| `los`, prosody + words (current) | median 0.55 s, max 0.79 s | 9, all after complete sentences, none after a comma |
+| `ende` | 0.56–0.87 s | 0 |
+
+Prosody alone reaches human timing but cannot tell a sentence boundary inside a turn from the turn end. This matches the finding that words announce the end and prosody confirms it. The remaining ~0.3 s comes from recogniser latency; the brain avoids it by predicting the end. Next: a cohort word recogniser with lower latency, and end prediction by the planner.
+
+Deutsch kurz: Ton allein 0,3 s, aber Fehlstarts an Satzgrenzen; mit Wortlaut 0,55 s und keine Fehlstarts mehr nach Kommas. Rest-Lücke = Verzögerung des Erkenners.
