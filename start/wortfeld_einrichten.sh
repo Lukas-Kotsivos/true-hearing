@@ -10,7 +10,7 @@ mkdir -p "$(dirname "$VENV")" "$HF_HOME"
 "$VENV/bin/pip" install -q torch --index-url https://download.pytorch.org/whl/cpu || exit 2
 "$VENV/bin/pip" install -q "transformers[audio]>=5.27" accelerate soundfile numpy huggingface_hub || exit 3
 for m in ${TRUE_HEARING_WORTFELD_MODELLE:-CohereLabs/cohere-transcribe-2.0-nano CohereLabs/cohere-transcribe-2.0}; do
-  "$VENV/bin/python" -c "from huggingface_hub import snapshot_download as s; print(s('$m'))" || echo "Laden fehlgeschlagen: $m"
+  "$VENV/bin/python" -c "from huggingface_hub import snapshot_download as s; print(s('$m', allow_patterns=['*.json','*.safetensors','*.txt','*.model','*.py','*.jinja','*.tiktoken']))" || echo "Laden fehlgeschlagen: $m"
 done
 cd "$HIER" && "$VENV/bin/python" - <<'PY'
 import os, time, glob, numpy as np, soundfile as sf
