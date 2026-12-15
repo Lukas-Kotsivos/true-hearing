@@ -1,0 +1,68 @@
+# True Hearing
+
+[English](README.md) · [Arbeitsliste](PROGRESS.de.md)
+
+Ein Modell des menschlichen Hörwegs für KI-Systeme, Station für Station nach dem Gehirn gebaut: Ohr, Schnecke, Hörnerv, Hirnstamm, Thalamus sowie linke und rechte Hörrinde. Läuft auf einem normalen Prozessor, nur mit numpy.
+
+True Hearing ist ein Schwesterprojekt von [Anima](https://github.com/eltkeyyy/anima) und dient dort als Hörmodul. Ziel ist, die *Funktion* jeder Station nachzubilden, nicht ihren biologischen Aufbau.
+
+## Warum zwei Hälften
+
+Ein einzelnes Analysefenster kann nicht zugleich zeitlich und in der Tonhöhe genau sein. Das Gehirn teilt die Arbeit deshalb auf (Zatorre u. a. 2002, Poeppel 2003, Albouy u. a. 2020):
+
+- **Linke Hörrinde, "was":** kurze Fenster (etwa 25 ms). Sie rastet auf den Silbentakt ein (Theta, 4 bis 8 Hz) und tastet jede Silbe in feinen Zeitscheiben ab (Gamma, etwa 40 Hz). Sprachlaute unterscheiden sich um 20 bis 40 ms (etwa der Stimmeinsatz, der "b" von "p" trennt), darum macht dieser Takt Wörter erkennbar.
+- **Rechte Hörrinde, "wie":** lange Fenster (150 bis 300 ms). Feine Tonhöhe, Melodie, Satzmelodie (ein steigendes Ende klingt wie eine Frage), Klangfarbe, Erregung. Auf dieser Seite gibt es kein Sprachmodell und keinen Wortsinn.
+
+Beide Seiten bekommen dasselbe Signal. Die Aufteilung ist eine Vorliebe in der Verarbeitung, keine harte Trennung.
+
+## Stationen
+
+| Station | Funktion | Umsetzung | Nähe |
+|---|---|---|---|
+| Außen- und Mittelohr | hebt um 3 kHz an, dämpft sehr Lautes | Frequenzgang, verzögerter Pegelreflex | Funktion |
+| Schnecke | zerlegt nach Tonhöhe, verstärkt Leises | 64 Gammaton-Kanäle auf der ERB-Skala, innere Haarzellen (gleichrichten, stauchen, Tiefpass 1 kHz), langsame Regelung | nah |
+| Hörnerv | Fasern mit verschiedenen Schwellen | drei Fasertypen je Kanal | nah |
+| Schneckenkern | Einsätze und kurze Lücken | Einsatz-Melder je Kanal, Lücken-Melder auf hohen Kanälen | nah |
+| Obere Olive | Richtung aus zwei Ohren | Phasen-Kreuzkorrelation zweier Mikrofone (braucht 2+ Mikrofone) | Funktion |
+| Unterer Hügel | Modulationsfilter, Tonhöhe aus dem Zeitmuster, Schreck | Modulationsbänder 2 bis 64 Hz, Summen-Autokorrelation (Meddis und O'Mard), Schreck-Melder | nah |
+| Thalamus | Tor, Gewöhnung, schneller Weg zum Mandelkern | Aufmerksamkeits-Tor, Gewöhnung an wiederkehrende Geräusche, Rückruf bei Knall | Funktion |
+| Linke Rinde | Silben, Tempo, Rhythmus, Pausen | Silbenkerne und lernender Theta-Schwinger, feines Zeit-Ton-Bild | nah |
+| Wortfeld | Wörter | externer Spracherkennungsdienst (OpenAI-kompatibel); das eine Ersatzteil | Ersatz |
+| Rechte Rinde | Tonhöhe, Satzmelodie, Melodie, Klangfarbe | Tonhöhe über lange Fenster, Satzmelodie, Noten und Intervalle, Klangfarben-Vektor | nah |
+| Balken | Austausch fertiger Ergebnisse | `balken`-Werte von -1 bis 1 (Frage-Ton, Lebhaftigkeit, Tempo, Erregung, Schreck; langsam: Lautstärke, Aufmerksamkeit) | Funktion |
+
+Nur die Wörter lassen sich nicht 1:1 nachbauen: Menschen lernen Laute und Wörter über Jahre. Ein fertiges Spracherkennungsmodell übernimmt diese Stelle und bekommt das volle Signal.
+
+## Messwerte
+
+Siehe [versuche/ERGEBNISSE.md](versuche/ERGEBNISSE.md). Kurz:
+
+- Ein 25-ms-Fenster erkennt 10-ms-Lücken (100 %), aber nur 25 % der Halbtonschritte; ein 256-ms-Fenster erkennt Vierteltöne (100 %), aber keine Lücke unter 80 ms.
+- Wird der Zeitverlauf unter 2 Hz verschmiert, versteht eine Spracherkennung 0 % der Wörter, während 98 % der Melodie-Noten richtig bleiben.
+- Der Theta-Schwinger rastet auf Silbentakte von 4,5 bis 7,5 Hz ein. Silbenzählung an 9 deutschen Proben: 7 % mittlere Abweichung.
+- Etwa 0,25 bis 0,35 s Rechenzeit je Sekunde Ton für den ganzen Hörweg (ein Kern).
+
+## Nutzung
+
+```bash
+python3 -m unittest discover -s tests -v      # Prüfungen mit künstlichen Tönen
+python3 -m true_hearing.dienst                # Testseite unter http://127.0.0.1:8794
+```
+
+Ein Spracherkennungsdienst für das Wortfeld wird über `TRUE_HEARING_WORTFELD_URL` angegeben.
+
+## Quellen
+
+Siehe [englische Fassung](README.md#sources).
+
+## Lizenz und Nutzung
+
+True Hearing ist ein Schwesterprojekt von [Anima](https://github.com/eltkeyyy/anima). Es darf von Privatpersonen und für die Forschung frei genutzt werden, aber nicht, um damit Geld zu verdienen.
+
+- Erlaubt: Code nutzen, untersuchen und verändern, darauf aufbauen und mitbauen, für private Zwecke, Bildung und Forschung, auch an Hochschulen, öffentlichen Forschungseinrichtungen und in gemeinnützigen Organisationen.
+- Nicht erlaubt: kommerzielle Nutzung, etwa Verkauf, bezahlte Dienste oder Einsatz in Produkten von Unternehmen.
+- Code: [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/), voller Text in [LICENSE](LICENSE). Dokumentation und Messergebnisse: [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+- Begründung: Die Arbeit soll Menschen und der Forschung nützen und nicht zum Geldverdienen ausgenutzt werden.
+- Weil kommerzielle Nutzung ausgeschlossen ist, ist das kein Open Source im strengen Sinn der Open Source Initiative, sondern ein frei zugängliches, nichtkommerzielles Projekt. Eine Lizenz legt die rechtlichen Regeln fest; Missbrauch technisch verhindern kann sie nicht.
+- Fremde Modelle und Bibliotheken behalten ihre eigenen Lizenzen und sind nicht Teil dieses Repositorys.
+- Kommerzielle Nutzung nur mit schriftlicher Erlaubnis des Rechteinhabers. Beiträge werden unter den obigen Lizenzen angenommen; wer beiträgt, erlaubt dem Rechteinhaber zusätzlich, den Beitrag auch zu anderen Bedingungen zu nutzen.

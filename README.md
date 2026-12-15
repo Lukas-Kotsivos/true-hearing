@@ -1,0 +1,82 @@
+# True Hearing
+
+[Deutsch](README.de.md) · [Progress](PROGRESS.md)
+
+A model of the human hearing pathway for AI systems, built station by station after the brain: ear, cochlea, auditory nerve, brainstem, thalamus, and a left and a right auditory cortex. It runs on a normal CPU with numpy only.
+
+True Hearing is a sister project of [Anima](https://github.com/eltkeyyy/anima), where it serves as the hearing module. The goal is to reproduce the *function* of each station, not its biological structure.
+
+## Why two hemispheres
+
+A single analysis window cannot be precise in time and in pitch at the same time. The brain solves this by splitting the work (Zatorre et al. 2002, Poeppel 2003, Albouy et al. 2020):
+
+- **Left auditory cortex, "what":** short windows (about 25 ms). It locks onto the syllable rhythm (theta, 4 to 8 Hz) and samples each syllable in fine time slices (gamma, about 40 Hz). Speech sounds differ by 20 to 40 ms (for example the voice onset that separates "b" from "p"), so this timing is what makes words recognisable.
+- **Right auditory cortex, "how":** long windows (150 to 300 ms). Fine pitch, melody, sentence intonation (a rising end sounds like a question), timbre, arousal. No language model and no word meaning on this side.
+
+Both sides receive the same input. The split is a processing preference, not a hard cut.
+
+## Stations
+
+| Station | Function | Implementation | Closeness |
+|---|---|---|---|
+| Outer and middle ear | boost around 3 kHz, attenuate very loud sound | frequency response, delayed level reflex | function |
+| Cochlea | split sound by pitch, amplify quiet sounds | 64 gammatone channels on the ERB scale, inner hair cells (rectify, compress, 1 kHz low-pass), slow gain control | close |
+| Auditory nerve | fibres with different thresholds | three fibre types per channel | close |
+| Cochlear nucleus | onsets and short gaps | onset detector per channel, gap detector on high channels | close |
+| Superior olive | direction from two ears | phase cross-correlation of two microphones (needs 2+ microphones) | function |
+| Inferior colliculus | modulation filters, pitch from timing, startle | modulation bands 2 to 64 Hz, summary autocorrelation (Meddis and O'Mard), startle detector | close |
+| Thalamus | gate, habituation, fast route to the amygdala | attention gate, habituation to repeated sounds, callback for bangs | function |
+| Left cortex | syllables, tempo, rhythm, pauses | syllable nuclei and adaptive theta oscillator, fine time-frequency image | close |
+| Word field | words | an external speech recognition service (OpenAI-compatible endpoint); the one replacement part | replacement |
+| Right cortex | pitch, intonation, melody, timbre | long-window pitch, intonation contour, notes and intervals, timbre vector | close |
+| Corpus callosum | exchange of finished results | `balken` values from -1 to 1 (question tone, liveliness, tempo, arousal, startle; slow: loudness, attention) | function |
+
+Words are the one part that cannot be rebuilt one to one: humans learn sounds and words over years. A ready-made speech recognition model takes this place and receives the full signal.
+
+## Measurements
+
+See [versuche/ERGEBNISSE.md](versuche/ERGEBNISSE.md). In short:
+
+- A 25 ms window detects 10 ms gaps (100 %) but only 25 % of one-semitone steps; a 256 ms window detects quarter tones (100 %) but no gap below 80 ms.
+- Smearing the temporal modulation below 2 Hz leaves 0 % of the words for a speech recogniser while 98 % of melody notes stay correct.
+- The theta oscillator locks to syllable rates of 4.5 to 7.5 Hz. Syllable counting on 9 German samples: 7 % mean deviation.
+- About 0.25 to 0.35 s of CPU time per second of audio for the whole pathway (one core).
+
+## Use
+
+```bash
+python3 -m unittest discover -s tests -v      # checks with synthetic sounds
+python3 -m true_hearing.dienst                # test page at http://127.0.0.1:8794
+```
+
+```python
+from true_hearing import Hoerweg
+ergebnis = Hoerweg()(audio_16khz_mono_float32)
+ergebnis["links"]["silben"], ergebnis["rechts"]["satzmelodie"], ergebnis["balken"]
+```
+
+A speech recognition service for the word field can be set with `TRUE_HEARING_WORTFELD_URL`. Identifiers in the code are German.
+
+## Sources
+
+- Albouy, Benjamin, Morillon, Zatorre (2020). Distinct sensitivity to spectrotemporal modulation supports brain asymmetry for speech and melody. Science 367.
+- Poeppel (2003). The analysis of speech in different temporal integration windows. Speech Communication 41.
+- Giraud, Poeppel (2012). Cortical oscillations and speech processing. Nature Neuroscience 15.
+- Zatorre, Belin, Penhune (2002). Structure and function of auditory cortex: music and speech. Trends in Cognitive Sciences 6.
+- Friederici, von Cramon, Kotz (2007). Role of the corpus callosum in speech comprehension. Neuron 53.
+- Rauschecker, Scott (2009). Maps and streams in the auditory cortex. Nature Neuroscience 12.
+- Shannon et al. (1995). Speech recognition with primarily temporal cues. Science 270.
+- Patterson et al. (1992), gammatone filters; Glasberg, Moore (1990), ERB scale; Meddis, O'Mard (1997), summary autocorrelation.
+- Lyon et al. (2024). The CARFAC v2 cochlear model. arXiv:2404.17490.
+
+## License and use
+
+True Hearing is a sister project of [Anima](https://github.com/eltkeyyy/anima). It may be used freely by private individuals and for research, but not to make money.
+
+- Allowed: using, studying and changing the code, building on it and contributing, for private, educational and research purposes, including at universities, public research institutions and non-profit organisations.
+- Not allowed: commercial use, such as selling, paid services or use in a company's products.
+- Code: [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/), full text in [LICENSE](LICENSE). Documentation and measurement results: [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+- Reason: the work is meant to benefit people and research and should not be exploited for profit.
+- Because commercial use is excluded, this is not open source in the strict sense of the Open Source Initiative, but a freely available, noncommercial project. A license sets the legal rules; it cannot technically prevent misuse.
+- Third-party models and libraries keep their own licenses and are not part of this repository.
+- Commercial use is only possible with written permission from the rights holder. Contributions are accepted under the licenses above; by contributing, you also allow the rights holder to use your contribution under other terms.

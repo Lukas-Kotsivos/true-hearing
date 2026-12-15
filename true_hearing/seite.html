@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>True Hearing Testseite</title>
+<style>
+:root{--bg:#f6f5f2;--karte:#fff;--text:#1d1d1f;--leise:#6b6b70;--links:#2a6fdb;--rechts:#c2410c;--linie:#e3e1dc}
+@media (prefers-color-scheme:dark){:root{--bg:#18181a;--karte:#232326;--text:#ececef;--leise:#a0a0a8;--linie:#38383c;--links:#6ea2ff;--rechts:#ff8a4c}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--text)}
+main{max-width:1100px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:22px;margin:0 0 4px}p.unter{margin:0 0 20px;color:var(--leise)}
+.leiste{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:20px}
+button{font:inherit;padding:12px 22px;border-radius:10px;border:0;background:var(--text);color:var(--bg);cursor:pointer;min-width:160px}
+button.an{background:#d92d20;color:#fff}label.datei{color:var(--leise);cursor:pointer;text-decoration:underline}
+#hinweis{color:var(--leise)}
+.zwei{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media (max-width:760px){.zwei{grid-template-columns:1fr}}
+.karte{background:var(--karte);border:1px solid var(--linie);border-radius:14px;padding:16px}
+.karte h2{font-size:17px;margin:0 0 2px}.karte .wozu{color:var(--leise);font-size:14px;margin:0 0 12px}
+.links h2{color:var(--links)}.rechts h2{color:var(--rechts)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0 0 12px}dt{color:var(--leise)}dd{margin:0;font-variant-numeric:tabular-nums}
+canvas{width:100%;height:150px;display:block;border-top:1px solid var(--linie);margin-top:8px}
+.text{font-size:18px;padding:10px 0;min-height:1.5em}.balken{margin-top:16px}
+.zeile{display:flex;align-items:center;gap:10px;margin:4px 0}.zeile span:first-child{width:130px;color:var(--leise)}
+.spur{flex:1;height:8px;background:var(--linie);border-radius:4px;position:relative}
+.spur i{position:absolute;top:0;bottom:0;border-radius:4px;background:var(--text)}
+</style></head><body><main>
+<h1>True Hearing Testseite</h1>
+<p class="unter">Aufnehmen, sprechen oder singen, stoppen. Links das <b>WAS</b> (Takt, Silben, Wörter), rechts das <b>WIE</b> (Tonhöhe, Satzmelodie, Melodie).</p>
+<div class="leiste"><button id="knopf">● Aufnehmen</button>
+<label class="datei">oder Datei wählen <input type="file" id="datei" accept="audio/*" hidden></label><span id="hinweis"></span></div>
+<div class="zwei">
+ <section class="karte links"><h2>Linke Hörrinde: WAS</h2><p class="wozu">kurze Hörfenster (25 ms), rastet auf den Silbentakt ein</p>
+  <div class="text" id="text">–</div>
+  <dl><dt>Silben</dt><dd id="silben">–</dd><dt>Sprechtempo</dt><dd id="tempo">–</dd><dt>Silbentakt (Hirnwelle)</dt><dd id="theta">–</dd>
+  <dt>Rhythmus</dt><dd id="rhythmus">–</dd><dt>Pausen</dt><dd id="pausen">–</dd></dl>
+  <canvas id="c_links"></canvas></section>
+ <section class="karte rechts"><h2>Rechte Hörrinde: WIE</h2><p class="wozu">lange Hörfenster (200 ms), feine Tonhöhe, kein Wortsinn</p>
+  <dl><dt>Satzende</dt><dd id="ende">–</dd><dt>Stimmlage</dt><dd id="lage">–</dd><dt>Tonhöhen-Spanne</dt><dd id="spanne">–</dd>
+  <dt>Melodie</dt><dd id="melodie">–</dd><dt>Lautstärke</dt><dd id="laut">–</dd></dl>
+  <canvas id="c_rechts"></canvas></section>
+</div>
+<section class="karte balken"><h2>Was über den Balken an die andere Hirnhälfte geht</h2><p class="wozu">fertige Werte von −1 bis +1, keine Rohdaten</p><div id="balken"></div>
+<p class="wozu" id="extra" style="margin-top:10px"></p></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);let rec=null,teile=[];
+const farbe=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+$("knopf").onclick=async()=>{
+ if(rec){rec.stop();return}
+ try{const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  rec=new MediaRecorder(s);teile=[];rec.ondataavailable=e=>teile.push(e.data);
+  rec.onstop=()=>{s.getTracks().forEach(t=>t.stop());rec=null;$("knopf").textContent="● Aufnehmen";$("knopf").classList.remove("an");senden(new Blob(teile))};
+  rec.start();$("knopf").textContent="■ Stopp";$("knopf").classList.add("an");$("hinweis").textContent="nimmt auf …";
+ }catch(e){$("hinweis").textContent="Kein Mikrofon: "+e.message}};
+$("datei").onchange=e=>{if(e.target.files[0])senden(e.target.files[0])};
+async function senden(b){$("hinweis").textContent="hört zu …";const t0=performance.now();
+ const r=await fetch("/hoeren",{method:"POST",body:b});const d=await r.json();
+ if(d.fehler){$("hinweis").textContent=d.fehler;return}
+ $("hinweis").textContent=`fertig in ${((performance.now()-t0)/1000).toFixed(1)} s (Hörweg ${(d.rechenzeit_ms/1000).toFixed(1)} s, Aufnahme ${d.dauer_s} s)`;zeigen(d)}
+function zeigen(d){const L=d.links,R=d.rechts,sm=R.satzmelodie;
+ $("text").textContent=L.text??"(Wortfeld nicht angeschlossen)";
+ $("silben").textContent=L.silben.length;$("tempo").textContent=L.tempo_silben_s+" Silben pro Sekunde";
+ $("theta").textContent=L.theta_hz+" Hz";$("rhythmus").textContent=Math.round(L.rhythmus_gleichmaessig*100)+" % gleichmäßig";
+ $("pausen").textContent=L.pausen.length?L.pausen.map(p=>p[1].toFixed(2)+" s").join(", "):"keine";
+ $("ende").textContent={steigend:"steigt (klingt wie Frage)",fallend:"fällt (klingt wie Aussage)",gleich:"bleibt gleich",unklar:"unklar"}[sm.ende]+` (${sm.ende_halbtoene>0?"+":""}${sm.ende_halbtoene} Halbtöne)`;
+ $("lage").textContent=sm.mittel_hz?sm.mittel_hz+" Hz":"–";$("spanne").textContent=sm.spanne_halbtoene+" Halbtöne";
+ const n=R.melodie.noten.length;$("melodie").textContent=n?`${n} Töne, Schritte: ${R.melodie.intervalle.slice(0,12).map(i=>(i>0?"+":"")+i).join(" ")}`:"–";
+ $("laut").textContent=R.lautheit_dbfs+" dB";
+ const b=d.balken,namen={frage_ton:"Frage-Ton",lebhaft:"Lebhaftigkeit",tempo:"Tempo",erregung:"Erregung",schreck:"Schreck",lautheit:"Lautstärke",durchlass:"Aufmerksamkeit"};
+ $("balken").innerHTML=Object.entries({...b.schnell,...b.langsam}).map(([k,v])=>{const l=v<0?50+v*50:50,w=Math.abs(v)*50;
+  return `<div class="zeile"><span>${namen[k]||k}</span><div class="spur"><i style="left:${l}%;width:${w}%"></i></div><span>${v.toFixed(2)}</span></div>`}).join("");
+ const h=d.hirnstamm;$("extra").textContent=`Hirnstamm: ${h.luecken.length} kurze Lücken, ${h.schreck_s.length?"Knall erkannt":"kein Knall"}, Richtung ${h.richtung?h.richtung.winkel_grad+"°":"braucht zwei Mikrofone"}. Thalamus-Durchlass ${d.thalamus.durchlass}.`;
+ malLinks(d);malRechts(d)}
+function leinwand(id){const c=$(id),r=devicePixelRatio||1;c.width=c.clientWidth*r;c.height=c.clientHeight*r;const g=c.getContext("2d");g.scale(r,r);return [g,c.clientWidth,c.clientHeight]}
+function malLinks(d){const [g,w,h]=leinwand("c_links"),T=d.dauer_s,e=d.verlauf.einsatz,fr=d.verlauf.einsatz_rate;
+ g.fillStyle=farbe("--links")+"33";d.links.silben.forEach(([a,b])=>g.fillRect(a/T*w+1,8,(b-a)/T*w-2,h-16));
+ g.strokeStyle=farbe("--links");g.beginPath();e.forEach((v,i)=>{const x=i/fr/T*w,y=h-8-v*(h-16);i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke();
+ g.fillStyle=farbe("--leise");g.font="12px system-ui";g.fillText("Flächen = Silben, Linie = Einsätze",6,h-2)}
+function malRechts(d){const [g,w,h]=leinwand("c_rechts"),T=d.dauer_s,z=d.verlauf.zeit_s,s=d.verlauf.halbtoene,v=s.filter(x=>x!==null);
+ if(!v.length)return;const lo=Math.min(...v)-1,hi=Math.max(...v)+1;g.strokeStyle=farbe("--linie");
+ for(let k=Math.ceil(lo);k<=hi;k++){if(k%12)continue;const y=h-8-(k-lo)/(hi-lo)*(h-16);g.beginPath();g.moveTo(0,y);g.lineTo(w,y);g.stroke()}
+ g.strokeStyle=farbe("--rechts");g.lineWidth=2;g.beginPath();let auf=false;
+ s.forEach((x,i)=>{if(x===null){auf=false;return}const X=z[i]/T*w,Y=h-8-(x-lo)/(hi-lo)*(h-16);auf?g.lineTo(X,Y):g.moveTo(X,Y);auf=true});g.stroke();
+ g.fillStyle=farbe("--leise");g.font="12px system-ui";g.fillText("Tonhöhe über die Zeit",6,h-2)}
+fetch("/stand").then(r=>r.json()).then(s=>{if(!s.wortfeld)$("hinweis").textContent="Wortfeld (Spracherkennung) läuft noch nicht, alles andere geht."});
+</script></body></html>
