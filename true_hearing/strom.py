@@ -236,7 +236,8 @@ class HoerStrom:
         """Für das Startsignal: bisher erkannte Wörter und ob das Wortfeld das Verstummen schon gehört hat."""
         if self.ws is not None:
             durch = self._ws_bis() >= self.laut_ende_s + self.ws.verzoegerung_ms / 1000 - 0.05
-            return _woerter(self.ws_text), durch and not self.ws_offen
+            stabil = not self.ws_offen or self.ws.gehoert_bis - self.offen_seit >= 0.2
+            return _woerter(self.ws_text), durch and stabil
         return self.phrasen_woerter() + list(self.hypo), self.hypo_bis >= self.laut_bis > 0
 
     def _kern_pruefen(self):
