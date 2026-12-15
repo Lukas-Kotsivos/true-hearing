@@ -29,6 +29,7 @@ Both sides receive the same input. The split is a processing preference, not a h
 | Left cortex | syllables, tempo, rhythm, pauses | syllable nuclei and adaptive theta oscillator, fine time-frequency image | close |
 | Word field | words | an external speech recognition service (OpenAI-compatible endpoint); the one replacement part | replacement |
 | Right cortex | pitch, intonation, melody, timbre | long-window pitch, intonation contour, notes and intervals, timbre vector | close |
+| Both hemispheres together | meaning from what and how | words (left) and intonation or melody (right) combined after the corpus callosum: a question without question word is recognised by the rising end, spoken, sung or hummed is told apart by held notes, a song is recognised from melody and sung words | function |
 | Melody memory | recognise a hummed or sung song after a few notes | songs stored as pitch steps and duration ratios (independent of key and tempo), local alignment, expectation of the next steps; sung words from the word field are combined | function |
 | Corpus callosum | exchange of finished results | `balken` values from -1 to 1 (question tone, liveliness, tempo, arousal, startle; slow: loudness, attention) | function |
 

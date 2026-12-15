@@ -116,3 +116,19 @@ class TestRinde(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestZusammen(unittest.TestCase):
+    def test_frage_nur_am_tonfall(self):
+        """Ohne Fragewort, aber steigendes Ende: erst die rechte Hälfte macht daraus eine Frage."""
+        hw = Hoerweg(wortfeld=lambda a, r: "Du kommst morgen")
+        rate = 16000
+        t = np.arange(int(1.6 * rate)) / rate
+        f = 140 * 2 ** (np.clip((t - 1.0) / 0.5, 0, 1) * 6 / 12)
+        ph = 2 * np.pi * np.cumsum(f) / rate
+        x = sum(np.sin(k * ph) / k for k in range(1, 6)) * (0.6 + 0.4 * np.sin(2 * np.pi * 5 * t) ** 2)
+        e = hw((0.1 * x).astype(np.float32), rate)
+        z = e["zusammen"]
+        self.assertEqual(z["satzart"], "frage")
+        self.assertEqual(z["satzart_aus"], "tonfall")
+        self.assertEqual(z["text_mit_ton"], "Du kommst morgen?")

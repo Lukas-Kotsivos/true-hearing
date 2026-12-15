@@ -37,6 +37,8 @@ canvas{width:100%;height:150px;display:block;border-top:1px solid var(--linie);m
   <dt>Melodie</dt><dd id="melodie">–</dd><dt>Lautstärke</dt><dd id="laut">–</dd></dl>
   <canvas id="c_rechts"></canvas></section>
 </div>
+<section class="karte balken"><h2>Beide Hälften zusammen</h2><p class="wozu">erst zusammen ergibt sich der Sinn: Wörter von links, Tonfall und Melodie von rechts</p>
+ <div class="text" id="zus_text">–</div><p class="wozu" id="zus_info"></p></section>
 <section class="karte balken lied"><h2>Melodie-Gedächtnis: welches Lied?</h2><p class="wozu">Summen, singen oder beides. Erkannt wird an Tonschritten und Rhythmus, egal in welcher Tonart und wie schnell.</p>
  <div class="text" id="lied">–</div><p class="wozu" id="kandidaten"></p>
  <div class="leiste" style="margin:8px 0 0"><input id="liedname" placeholder="Name des Lieds" style="font:inherit;padding:10px;border-radius:8px;border:1px solid var(--linie);background:var(--bg);color:var(--text);flex:1;min-width:180px">
@@ -72,6 +74,8 @@ function zeigen(d){const L=d.links,R=d.rechts,sm=R.satzmelodie;
  $("balken").innerHTML=Object.entries({...b.schnell,...b.langsam}).map(([k,v])=>{const l=v<0?50+v*50:50,w=Math.abs(v)*50;
   return `<div class="zeile"><span>${namen[k]||k}</span><div class="spur"><i style="left:${l}%;width:${w}%"></i></div><span>${v.toFixed(2)}</span></div>`}).join("");
  const h=d.hirnstamm;$("extra").textContent=`Hirnstamm: ${h.luecken.length} kurze Lücken, ${h.schreck_s.length?"Knall erkannt":"kein Knall"}, Richtung ${h.richtung?h.richtung.winkel_grad+"°":"braucht zwei Mikrofone"}. Thalamus-Durchlass ${d.thalamus.durchlass}.`;
+ const z=d.zusammen;$("zus_text").textContent=z.text_mit_ton??"(keine Wörter)";
+ $("zus_info").textContent=`${{gesprochen:"Gesprochen",gesungen:"Gesungen",gesummt:"Gesummt",ton:"Nur Ton"}[z.art]}, ${{frage:"Frage",ausruf:"Ausruf",aussage:"Aussage",lied:"Lied"}[z.satzart]} (erkannt an: ${{beide:"Wörtern und Tonfall",worte:"Wörtern",tonfall:"Tonfall"}[z.satzart_aus]})`+(z.nur_am_ton_erkannt?". Kein Fragewort, nur die rechte Hälfte hört die Frage.":"")+(z.lied?`. Lied: ${z.lied} (aus ${z.lied_aus})`:"");
  liedZeigen(R.lied,R.melodie_form);malLinks(d);malRechts(d)}
 function liedZeigen(l,f){const n=f&&f.schritte?f.schritte.length+1:0;$("merken").disabled=n<4;$("gemerkt").textContent="";
  if(!l){$("lied").textContent="(keine Melodie gehört)";$("kandidaten").textContent="";return}

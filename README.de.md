@@ -29,6 +29,7 @@ Beide Seiten bekommen dasselbe Signal. Die Aufteilung ist eine Vorliebe in der V
 | Linke Rinde | Silben, Tempo, Rhythmus, Pausen | Silbenkerne und lernender Theta-Schwinger, feines Zeit-Ton-Bild | nah |
 | Wortfeld | Wörter | externer Spracherkennungsdienst (OpenAI-kompatibel); das eine Ersatzteil | Ersatz |
 | Rechte Rinde | Tonhöhe, Satzmelodie, Melodie, Klangfarbe | Tonhöhe über lange Fenster, Satzmelodie, Noten und Intervalle, Klangfarben-Vektor | nah |
+| Beide Hälften zusammen | Sinn aus WAS und WIE | Wörter (links) und Tonfall oder Melodie (rechts) nach dem Balken zusammengeführt: eine Frage ohne Fragewort wird am steigenden Ende erkannt, gesprochen, gesungen oder gesummt an gehaltenen Tönen unterschieden, ein Lied aus Melodie und gesungenen Wörtern erkannt | Funktion |
 | Melodie-Gedächtnis | erkennt ein gesummtes oder gesungenes Lied nach wenigen Tönen | Lieder als Tonschritte und Längenverhältnisse gespeichert (unabhängig von Tonart und Tempo), örtlicher Abgleich, Erwartung der nächsten Schritte; gesungene Wörter aus dem Wortfeld fließen mit ein | Funktion |
 | Balken | Austausch fertiger Ergebnisse | `balken`-Werte von -1 bis 1 (Frage-Ton, Lebhaftigkeit, Tempo, Erregung, Schreck; langsam: Lautstärke, Aufmerksamkeit) | Funktion |
 

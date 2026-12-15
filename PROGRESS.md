@@ -12,6 +12,7 @@
 
 | Date | Problem | Solution | Result | Status |
 |---|---|---|---|---|
+| 2026-12-15 | Left and right hemisphere worked separately | Combination after the corpus callosum: sentence type from words and intonation, spoken/sung/hummed, song from melody and words | "Du kommst morgen" with rising end becomes a question | solved |
 | 2026-12-15 | Recognise a hummed song like a human | Melody memory: pitch steps + rhythm, local alignment, words from the word field combined | 8 notes: 97 % recognised, 3 % false alarms; below 6 notes only a guess | solved |
 | 2026-12-15 | Speech recognition did not load (wrong audio library) | installed the matching CPU build | small version 0.25 to 0.8 s per sentence, same text as the large one | solved |
 | 2026-12-15 | Is the left/right split physically necessary? | Compared a 25 ms and a 256 ms window on gaps and pitch steps | Neither window can do both; split confirmed | solved |

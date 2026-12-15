@@ -120,6 +120,7 @@ class Hoerweg:
         if mit_lautbild:
             ergebnis["links"]["lautbild"] = self.links.lautbild(huellen)
         ergebnis["balken"] = self.balken(ergebnis)
+        ergebnis["zusammen"] = self.zusammenfuehren(ergebnis)
         ergebnis["rechenzeit_ms"] = round((time.time() - t0) * 1000, 1)
         return ergebnis
 
@@ -136,12 +137,52 @@ class Hoerweg:
                 "langsam": {"lautheit": float(np.clip((e["rechts"]["lautheit_dbfs"] + 26) / 10, -1, 1)),
                             "durchlass": e["thalamus"]["durchlass"]}}
 
+    @staticmethod
+    def zusammenfuehren(e):
+        """Beide Hälften zusammen, wie nach dem Balken: was gesagt wurde (links) und wie (rechts) ergeben erst
+        gemeinsam den Sinn. Beispiel: "Du kommst morgen" mit steigendem Ende ist eine Frage, obwohl kein Fragewort
+        drin ist; gesungene Wörter plus Melodie ergeben das Lied."""
+        text = (e["links"].get("text") or "").strip()
+        woerter = [w.strip(".,!?;:\"'").lower() for w in text.split()]
+        sm, b, r = e["rechts"]["satzmelodie"], e["balken"]["schnell"], e["rechts"]
+        frage_wort = bool(woerter) and woerter[0] in FRAGEWOERTER
+        frage_text = text.endswith("?") or frage_wort
+        frage_ton = b["frage_ton"] > 0
+        if frage_text or frage_ton:
+            satzart, quelle = "frage", ("beide" if frage_text and frage_ton else "worte" if frage_text else "tonfall")
+        elif b["erregung"] > 0.5 and sm["ende"] == "fallend":
+            satzart, quelle = "ausruf", "tonfall"
+        else:
+            satzart, quelle = "aussage", "beide" if text else "tonfall"
+        # Singen und Summen halten Töne, Sprechen gleitet: gezählt werden nur gehaltene Töne (ab 150 ms)
+        gehalten = [n for n in r["melodie"].get("noten", []) if n["dauer_s"] >= 0.15]
+        singt = len(gehalten) >= 4 and r["stimmhaft_anteil"] >= 0.6
+        art = ("gesungen" if len(woerter) >= 2 else "gesummt") if singt else ("gesprochen" if text else "ton")
+        if singt:
+            satzart, quelle = "lied", "tonfall"
+        mit_ton = text
+        if text and art == "gesprochen" and text[-1] not in "?!":
+            if satzart in ("frage", "ausruf"):
+                mit_ton = text.rstrip(".") + {"frage": "?", "ausruf": "!"}[satzart]
+        lied = r.get("lied") or {}
+        return {"text_mit_ton": mit_ton or None, "satzart": satzart, "satzart_aus": quelle,
+                "nur_am_ton_erkannt": satzart == "frage" and quelle == "tonfall",
+                "art": art, "lied": lied.get("erkannt") or lied.get("vermutung"),
+                "lied_aus": None if not lied.get("kandidaten") else
+                ("melodie und worte" if lied["kandidaten"][0].get("text") and lied["kandidaten"][0]["melodie"] > 0.3
+                 else "worte" if lied["kandidaten"][0].get("text") else "melodie"),
+                "stimmung": {"erregung": b["erregung"], "lebhaft": b["lebhaft"]}}
+
     def gewoehnen(self, ergebnis, rate=0.1):
         """Nach einer Aufnahme seiner Stimme: so klingt er gewöhnlich (für Erregung relativ zu ihm)."""
         werte = {"lautheit_db": ergebnis["rechts"]["lautheit_dbfs"], "spanne": ergebnis["rechts"]["satzmelodie"]["spanne_halbtoene"],
                  "tempo": ergebnis["links"]["tempo_silben_s"]}
         for k, v in werte.items():
             self.gewohnt[k] = v if self.gewohnt[k] is None else self.gewohnt[k] + rate * (v - self.gewohnt[k])
+
+
+FRAGEWOERTER = {"wer", "was", "wann", "wo", "wie", "warum", "wieso", "weshalb", "welche", "welcher", "welches", "wohin",
+                "woher", "wozu", "womit", "worüber", "wieviel", "who", "what", "when", "where", "why", "how", "which"}
 
 
 def hoeren(audio, rate=RATE, **kw):
