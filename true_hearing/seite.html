@@ -37,6 +37,10 @@ canvas{width:100%;height:150px;display:block;border-top:1px solid var(--linie);m
   <dt>Melodie</dt><dd id="melodie">–</dd><dt>Lautstärke</dt><dd id="laut">–</dd></dl>
   <canvas id="c_rechts"></canvas></section>
 </div>
+<section class="karte balken lied"><h2>Melodie-Gedächtnis: welches Lied?</h2><p class="wozu">Summen, singen oder beides. Erkannt wird an Tonschritten und Rhythmus, egal in welcher Tonart und wie schnell.</p>
+ <div class="text" id="lied">–</div><p class="wozu" id="kandidaten"></p>
+ <div class="leiste" style="margin:8px 0 0"><input id="liedname" placeholder="Name des Lieds" style="font:inherit;padding:10px;border-radius:8px;border:1px solid var(--linie);background:var(--bg);color:var(--text);flex:1;min-width:180px">
+ <button id="merken" disabled>Letzte Aufnahme als Lied merken</button></div><p class="wozu" id="gemerkt"></p></section>
 <section class="karte balken"><h2>Was über den Balken an die andere Hirnhälfte geht</h2><p class="wozu">fertige Werte von −1 bis +1, keine Rohdaten</p><div id="balken"></div>
 <p class="wozu" id="extra" style="margin-top:10px"></p></section>
 </main>
@@ -68,7 +72,15 @@ function zeigen(d){const L=d.links,R=d.rechts,sm=R.satzmelodie;
  $("balken").innerHTML=Object.entries({...b.schnell,...b.langsam}).map(([k,v])=>{const l=v<0?50+v*50:50,w=Math.abs(v)*50;
   return `<div class="zeile"><span>${namen[k]||k}</span><div class="spur"><i style="left:${l}%;width:${w}%"></i></div><span>${v.toFixed(2)}</span></div>`}).join("");
  const h=d.hirnstamm;$("extra").textContent=`Hirnstamm: ${h.luecken.length} kurze Lücken, ${h.schreck_s.length?"Knall erkannt":"kein Knall"}, Richtung ${h.richtung?h.richtung.winkel_grad+"°":"braucht zwei Mikrofone"}. Thalamus-Durchlass ${d.thalamus.durchlass}.`;
- malLinks(d);malRechts(d)}
+ liedZeigen(R.lied,R.melodie_form);malLinks(d);malRechts(d)}
+function liedZeigen(l,f){const n=f&&f.schritte?f.schritte.length+1:0;$("merken").disabled=n<4;$("gemerkt").textContent="";
+ if(!l){$("lied").textContent="(keine Melodie gehört)";$("kandidaten").textContent="";return}
+ $("lied").textContent=l.erkannt?`Erkannt: ${l.erkannt}`:l.vermutung?`Vielleicht: ${l.vermutung} (noch nicht sicher)`:"Kein bekanntes Lied";
+ const k=l.kandidaten.map(c=>`${c.lied} ${Math.round(c.wert*100)} %`+(c.text!==null?` (Text ${Math.round(c.text*100)} %)`:"")).join(", ");
+ $("kandidaten").textContent=`${l.toene_gehoert} Töne gehört. Nächste Kandidaten: ${k}`+(l.erwartung_schritte.length?`. Erwartet als Nächstes: ${l.erwartung_schritte.map(x=>(x>0?"+":"")+x).join(" ")}`:"")}
+$("merken").onclick=async()=>{const name=$("liedname").value.trim();if(!name){$("gemerkt").textContent="Bitte erst einen Namen eintragen.";return}
+ const r=await fetch("/lernen?name="+encodeURIComponent(name),{method:"POST"});const d=await r.json();
+ $("gemerkt").textContent=d.fehler?d.fehler:`Gemerkt: ${d.gemerkt} (${d.toene} Töne). Jetzt kennt es ${d.lieder} Lieder.`}
 function leinwand(id){const c=$(id),r=devicePixelRatio||1;c.width=c.clientWidth*r;c.height=c.clientHeight*r;const g=c.getContext("2d");g.scale(r,r);return [g,c.clientWidth,c.clientHeight]}
 function malLinks(d){const [g,w,h]=leinwand("c_links"),T=d.dauer_s,e=d.verlauf.einsatz,fr=d.verlauf.einsatz_rate;
  g.fillStyle=farbe("--links")+"33";d.links.silben.forEach(([a,b])=>g.fillRect(a/T*w+1,8,(b-a)/T*w-2,h-16));

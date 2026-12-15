@@ -29,6 +29,7 @@ Beide Seiten bekommen dasselbe Signal. Die Aufteilung ist eine Vorliebe in der V
 | Linke Rinde | Silben, Tempo, Rhythmus, Pausen | Silbenkerne und lernender Theta-Schwinger, feines Zeit-Ton-Bild | nah |
 | Wortfeld | Wörter | externer Spracherkennungsdienst (OpenAI-kompatibel); das eine Ersatzteil | Ersatz |
 | Rechte Rinde | Tonhöhe, Satzmelodie, Melodie, Klangfarbe | Tonhöhe über lange Fenster, Satzmelodie, Noten und Intervalle, Klangfarben-Vektor | nah |
+| Melodie-Gedächtnis | erkennt ein gesummtes oder gesungenes Lied nach wenigen Tönen | Lieder als Tonschritte und Längenverhältnisse gespeichert (unabhängig von Tonart und Tempo), örtlicher Abgleich, Erwartung der nächsten Schritte; gesungene Wörter aus dem Wortfeld fließen mit ein | Funktion |
 | Balken | Austausch fertiger Ergebnisse | `balken`-Werte von -1 bis 1 (Frage-Ton, Lebhaftigkeit, Tempo, Erregung, Schreck; langsam: Lautstärke, Aufmerksamkeit) | Funktion |
 
 Nur die Wörter lassen sich nicht 1:1 nachbauen: Menschen lernen Laute und Wörter über Jahre. Ein fertiges Spracherkennungsmodell übernimmt diese Stelle und bekommt das volle Signal.
@@ -40,6 +41,8 @@ Siehe [versuche/ERGEBNISSE.md](versuche/ERGEBNISSE.md). Kurz:
 - Ein 25-ms-Fenster erkennt 10-ms-Lücken (100 %), aber nur 25 % der Halbtonschritte; ein 256-ms-Fenster erkennt Vierteltöne (100 %), aber keine Lücke unter 80 ms.
 - Wird der Zeitverlauf unter 2 Hz verschmiert, versteht eine Spracherkennung 0 % der Wörter, während 98 % der Melodie-Noten richtig bleiben.
 - Der Theta-Schwinger rastet auf Silbentakte von 4,5 bis 7,5 Hz ein. Silbenzählung an 9 deutschen Proben: 7 % mittlere Abweichung.
+- Melodie-Gedächtnis, 8 gemeinfreie Lieder, durch den ganzen Hörweg gesummt mit zufälliger Tonart, Tempo und leicht schiefen Tönen: nach 6 Tönen 75 % erkannt (97 % auf Platz 1), nach 8 Tönen 97 % (100 %). Fehlalarme bei Zufallsmelodien: 13 % bei 6 Tönen, 3 % bei 8 Tönen; unter 6 Tönen gibt es nur eine Vermutung.
+- Wortfeld (Cohere Transcribe 2.0 auf dem Prozessor): kleine Fassung 0,25 bis 0,8 s, große Fassung 1,1 bis 3,8 s für 4 bis 7 s deutsche Sprache, bei beiden derselbe Text.
 - Etwa 0,25 bis 0,35 s Rechenzeit je Sekunde Ton für den ganzen Hörweg (ein Kern).
 
 ## Nutzung
@@ -48,6 +51,8 @@ Siehe [versuche/ERGEBNISSE.md](versuche/ERGEBNISSE.md). Kurz:
 python3 -m unittest discover -s tests -v      # Prüfungen mit künstlichen Tönen
 python3 -m true_hearing.dienst                # Testseite unter http://127.0.0.1:8794
 ```
+
+Auf der Testseite lässt sich eine Aufnahme mit mindestens vier Tönen als neues Lied merken; eigene Lieder liegen in `daten/lieder.json`.
 
 Ein Spracherkennungsdienst für das Wortfeld wird über `TRUE_HEARING_WORTFELD_URL` angegeben.
 

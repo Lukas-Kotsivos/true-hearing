@@ -30,3 +30,17 @@ Note: under strong spectral smearing a human still understands words (Shannon et
 - Theta oscillator locks to syllable rates of 4.5, 6 and 7.5 Hz (phase locking 1.0), 3 Hz only 0.8.
 - Syllable count on 9 German samples: 7.1 % mean deviation from the syllables of the spoken text.
 - Whole pathway: about 0.25 to 0.35 s compute per second of audio.
+
+## 4. Melody memory / Melodie-Gedächtnis (`summen_erkennen.py`)
+
+8 public-domain songs, query = random excerpt, random key, tempo 0.8 to 1.25, pitch jitter ±0.3 semitones. Hummed = synthesised and sent through the whole pathway.
+
+| Notes heard | recognised (forms) | first place | false alarm (random melody) | recognised (hummed) | first place (hummed) |
+|---|---|---|---|---|---|
+| 4 | 0 % | 81 % | 0 % | | |
+| 5 | 63 % | 85 % | 18 % | | |
+| 6 | 68 % | 85 % | 13 % | 75 % | 97 % |
+| 8 | 83 % | 95 % | 3 % | 97 % | 100 % |
+| 10 | 88 % | 98 % | 1 % | | |
+
+Consequence: a song counts as recognised from 6 notes on; before that only a guess (as in humans, who need a few notes).

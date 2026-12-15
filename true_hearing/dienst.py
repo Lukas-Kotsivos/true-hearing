@@ -2,19 +2,26 @@
   GET  /            Testseite (Aufnehmen-Knopf, links WAS, rechts WIE)
   POST /hoeren      Aufnahme (webm/ogg/wav, beliebige Rate) -> Ergebnis als JSON
   GET  /stand       läuft der Dienst, ist das Wortfeld erreichbar
+  POST /lernen?name=..&text=..   letzte Aufnahme als Lied merken (Melodie-Gedächtnis)
+  GET  /lieder      bekannte Lieder
 Start: python3 -m true_hearing.dienst   (Port über TRUE_HEARING_PORT)"""
 import json, os, subprocess, threading
+from urllib.parse import parse_qs, urlparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
 
 from .hoerweg import Hoerweg
+from .musik import Melodiegedaechtnis
 from .wortfeld import Wortfeld
 
 PORT = int(os.environ.get("TRUE_HEARING_PORT", "8794"))
 SEITE = os.path.join(os.path.dirname(__file__), "seite.html")
 WORTFELD = Wortfeld()
-HW = Hoerweg(wortfeld=lambda a, r: WORTFELD(a, r) if WORTFELD.erreichbar() else None)
+DATEN = os.environ.get("TRUE_HEARING_DATEN", os.path.join(os.path.dirname(os.path.dirname(__file__)), "daten"))
+MUSIK = Melodiegedaechtnis(pfad=os.path.join(DATEN, "lieder.json"))
+HW = Hoerweg(wortfeld=lambda a, r: WORTFELD(a, r) if WORTFELD.erreichbar() else None, musikgedaechtnis=MUSIK)
+LETZTE = {"form": None, "text": None}
 SPERRE = threading.Lock()
 
 
@@ -53,11 +60,28 @@ class Anfrage(BaseHTTPRequestHandler):
             with open(SEITE, "rb") as f:
                 return self._senden(200, f.read(), "text/html; charset=utf-8")
         if self.path == "/stand":
-            return self._senden(200, {"laeuft": True, "wortfeld": WORTFELD.erreichbar(), "wortfeld_url": WORTFELD.url})
+            return self._senden(200, {"laeuft": True, "wortfeld": WORTFELD.erreichbar(), "wortfeld_url": WORTFELD.url,
+                                      "lieder": len(MUSIK.lieder)})
+        if self.path == "/lieder":
+            return self._senden(200, [{"name": n, "herkunft": l.get("herkunft"), "toene": len(l["schritte"]) + 1}
+                                      for n, l in sorted(MUSIK.lieder.items())])
         self._senden(404, {"fehler": "unbekannt"})
 
     def do_POST(self):
-        if self.path != "/hoeren":
+        url = urlparse(self.path)
+        if url.path == "/lernen":
+            q = parse_qs(url.query)
+            name = (q.get("name") or [""])[0].strip()[:80]
+            if not name:
+                return self._senden(400, {"fehler": "Name fehlt"})
+            form = LETZTE["form"]
+            if not form or len(form["schritte"]) < 3:
+                return self._senden(400, {"fehler": "Die letzte Aufnahme hatte zu wenig Töne (mindestens 4 nötig)."})
+            text = (q.get("text") or [""])[0].strip() or (LETZTE["text"] or "")
+            with SPERRE:
+                MUSIK.lernen(name, form, text)
+            return self._senden(200, {"gemerkt": name, "toene": len(form["schritte"]) + 1, "lieder": len(MUSIK.lieder)})
+        if url.path != "/hoeren":
             return self._senden(404, {"fehler": "unbekannt"})
         n = int(self.headers.get("Content-Length", 0))
         if n <= 0 or n > 50_000_000:
@@ -67,6 +91,7 @@ class Anfrage(BaseHTTPRequestHandler):
             return self._senden(400, {"fehler": "Aufnahme zu kurz oder nicht lesbar"})
         with SPERRE:
             e = HW(audio, 16000, mit_verlauf=True)
+            LETZTE["form"], LETZTE["text"] = e["rechts"].get("melodie_form"), e["links"].get("text")
         e["rechts"].pop("klangfarbe", None)
         self._senden(200, e)
 

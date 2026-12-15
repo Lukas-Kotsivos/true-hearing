@@ -29,6 +29,7 @@ Both sides receive the same input. The split is a processing preference, not a h
 | Left cortex | syllables, tempo, rhythm, pauses | syllable nuclei and adaptive theta oscillator, fine time-frequency image | close |
 | Word field | words | an external speech recognition service (OpenAI-compatible endpoint); the one replacement part | replacement |
 | Right cortex | pitch, intonation, melody, timbre | long-window pitch, intonation contour, notes and intervals, timbre vector | close |
+| Melody memory | recognise a hummed or sung song after a few notes | songs stored as pitch steps and duration ratios (independent of key and tempo), local alignment, expectation of the next steps; sung words from the word field are combined | function |
 | Corpus callosum | exchange of finished results | `balken` values from -1 to 1 (question tone, liveliness, tempo, arousal, startle; slow: loudness, attention) | function |
 
 Words are the one part that cannot be rebuilt one to one: humans learn sounds and words over years. A ready-made speech recognition model takes this place and receives the full signal.
@@ -40,6 +41,8 @@ See [versuche/ERGEBNISSE.md](versuche/ERGEBNISSE.md). In short:
 - A 25 ms window detects 10 ms gaps (100 %) but only 25 % of one-semitone steps; a 256 ms window detects quarter tones (100 %) but no gap below 80 ms.
 - Smearing the temporal modulation below 2 Hz leaves 0 % of the words for a speech recogniser while 98 % of melody notes stay correct.
 - The theta oscillator locks to syllable rates of 4.5 to 7.5 Hz. Syllable counting on 9 German samples: 7 % mean deviation.
+- Melody memory, 8 public-domain songs, hummed through the whole pathway with random key, tempo and slight off-pitch: after 6 notes 75 % recognised (97 % first place), after 8 notes 97 % (100 %). False alarms on random melodies: 13 % at 6 notes, 3 % at 8 notes; below 6 notes only a guess is given.
+- Word field (Cohere Transcribe 2.0 on CPU): small version 0.25 to 0.8 s, large version 1.1 to 3.8 s for 4 to 7 s of German speech, same text in both.
 - About 0.25 to 0.35 s of CPU time per second of audio for the whole pathway (one core).
 
 ## Use
@@ -54,6 +57,8 @@ from true_hearing import Hoerweg
 ergebnis = Hoerweg()(audio_16khz_mono_float32)
 ergebnis["links"]["silben"], ergebnis["rechts"]["satzmelodie"], ergebnis["balken"]
 ```
+
+On the test page, a recording with at least four notes can be stored as a new song ("remember as song"); own songs are kept in `daten/lieder.json`.
 
 A speech recognition service for the word field can be set with `TRUE_HEARING_WORTFELD_URL`. Identifiers in the code are German.
 

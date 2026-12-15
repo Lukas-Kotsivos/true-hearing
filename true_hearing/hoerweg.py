@@ -24,7 +24,7 @@ H_RATE = 1000
 
 
 class Hoerweg:
-    def __init__(self, rate=RATE, wortfeld=None, mandelkern=None, aussenohr=True):
+    def __init__(self, rate=RATE, wortfeld=None, mandelkern=None, aussenohr=True, musikgedaechtnis=None):
         self.rate = rate
         self.aussenohr = Aussenohr(rate) if aussenohr else None
         self.schnecke = Schnecke(rate=rate)
@@ -35,6 +35,7 @@ class Hoerweg:
         self.thalamus = Thalamus(mandelkern=mandelkern)
         self.links = RindeLinks(H_RATE)
         self.rechts = RindeRechts()
+        self.musik = musikgedaechtnis    # Melodie-Gedächtnis (true_hearing.musik), erkennt Lieder
         self.wortfeld = wortfeld          # callable(audio_float32, rate) -> Text, z. B. Spracherkennungsdienst
         self.gewohnt = {"lautheit_db": None, "spanne": None, "tempo": None}
 
@@ -93,6 +94,13 @@ class Hoerweg:
                 text = None
                 links["wortfeld_fehler"] = repr(ex)
 
+        if self.musik is not None:
+            from .musik import Melodiegedaechtnis
+            form = Melodiegedaechtnis.form_aus_rinde(melodie)
+            lied = self.musik.erkennen(form, text=text) if len(form["schritte"]) >= 2 or text else None
+        else:
+            form, lied = None, None
+
         ergebnis = {
             "dauer_s": round(roh.size / self.rate, 2),
             "thalamus": {"durchlass": round(durchlass, 3), "nebenweg": notfall},
@@ -100,7 +108,7 @@ class Hoerweg:
                           "nerv_anteil_aktiv": {k: round(float(v.mean()), 3) for k, v in nerv.items()}},
             "links": {**links, "text": text},
             "rechts": {"satzmelodie": melodie_satz, "melodie": melodie, "klangfarbe": farbe.round(3).tolist(),
-                       "lautheit_dbfs": round(lautheit, 1), "erregung": round(erregung, 3),
+                       "lied": lied, "melodie_form": form, "lautheit_dbfs": round(lautheit, 1), "erregung": round(erregung, 3),
                        "stimmhaft_anteil": round(float(np.isfinite(st).mean()) if st.size else 0.0, 3)},
             "rechenzeit_ms": None,
         }
