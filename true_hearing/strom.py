@@ -88,6 +88,8 @@ class HoerStrom:
         self.stimmen = stimmen                      # (stimmen.Abdruck, stimmen.Stimmen) oder None
         self.gefuehl = gefuehl                      # callable(ton, rate) -> {"valenz", "erregung", "bestimmtheit"}
         self.anpassung_ordner = anpassung_ordner
+        self.gewoehnung = self._gewoehnung_laden()  # name -> wie oft diese Person mit ihr redet (gelernt aus Hinweisen)
+        self.pegel_je = {}                          # name -> Lautstärke ihrer letzten Phrasen (über dem Grundrauschen)
         self._anpassungen = {}
         self.melden = melden or (lambda m: None)
         self.rate = rate
@@ -144,6 +146,8 @@ class HoerStrom:
         self.stimmen_zeit = {}                      # name -> zuletzt gehört (zählt Menschen im Raum)
         self.partner = None                         # mit wem sie zuletzt gesprochen hat
         self.beitrag_beginn = None                  # wann der laufende Redebeitrag anfing
+        self.beitrag_pegel = {}                     # beitrag -> Lautstärken seiner Phrasen
+        self.letzte_enden = []                      # [(zeit, sprecher, text, stufe)] der letzten Redebeiträge
         self.beitrag_zahl = 0                       # laufende Nummer des Redebeitrags (steigt mit jedem "ende")
         self.sprecher_je_beitrag = {}               # beitrag -> (name, aehnlichkeit, sicher), beste Phrase
         self.sprecher_offen = {}                    # beitrag -> so viele Stimmabdrücke laufen noch
@@ -471,6 +475,8 @@ class HoerStrom:
                 self._nachpruefen(nr, ton, text, self.phrasen, self.geprueft)
         if self.gefuehl is not None:
             self.beitrag_ton.append(ton)
+        if self.pegel and self.boden is not None:
+            self.beitrag_pegel.setdefault(self.beitrag_zahl, []).append(float(np.median(self.pegel)) - self.boden)
         if self.stimmen is not None and len(ton) >= int(0.6 * self.rate):
             if self.hintergrund:
                 b = self.beitrag_zahl
@@ -502,8 +508,11 @@ class HoerStrom:
         Nur eine sichere Zuordnung gilt; zwischen den Schwellen ist es eine Vermutung ("sicher": False).
         Kam das "ende" des Redebeitrags schon, trägt die Meldung "nachtrag": True (das "ende" hatte "sprecher_folgt")."""
         abdruck, stimmen = self.stimmen
+        wahrsch = {}
         try:
-            name, wert = stimmen.erkennen(abdruck(ton, self.rate))
+            v = abdruck(ton, self.rate)
+            wahrsch = stimmen.wahrscheinlichkeiten(v, self._vorwissen()) if v is not None else {}
+            name, wert = stimmen.erkennen(v)
         except Exception as ex:
             self.melden({"art": "fehler", "fehler": "Stimmabdruck: " + repr(ex)})
             name, wert = None, 0.0
@@ -511,12 +520,32 @@ class HoerStrom:
             self.sprecher_offen[b] = max(0, self.sprecher_offen.get(b, 1) - 1)
         if name is None:
             return
-        sicher = stimmen.sicher(name, wert)
+        from .stimmen import WAHRSCHEINLICH_SICHER
+        bekannte = [(n, q) for n, q in wahrsch.items() if not n.startswith("unbekannt")]
+        nachgelernt = False
+        if bekannte and bekannte[0][0] != name and bekannte[0][1] >= WAHRSCHEINLICH_SICHER:
+            name = bekannte[0][0]                                # Vorwissen hat den knappen Fall entschieden
+            wert = round(float(stimmen.bekannt[name][0] @ v), 3)
+            if bekannte[0][1] >= 0.85 and wert >= 0.45:
+                nachgelernt = stimmen.anlernen(name, v)          # Stimme klingt heute anders: dazulernen
+        p_name = wahrsch.get(name, 1.0)
+        sicher = name.startswith("unbekannt_") and stimmen.sicher(name, wert) or \
+            (not name.startswith("unbekannt_") and (p_name >= 0.85 or (stimmen.sicher(name, wert) and p_name >= WAHRSCHEINLICH_SICHER)))
+        # Zwei Möglichkeiten liegen nah beieinander (zwei Bekannte, oder bekannt gegen fremd):
+        # wie ein Mensch kurz nachfragen ("Lukas, bist du das?"); die Antwort lernt die Stimme dazu (/das_war)
+        zweite = next((q for n, q in wahrsch.items() if n != (bekannte[0][0] if bekannte else None)), 0.0)
+        nachfragen = bool(bekannte) and 0.3 <= bekannte[0][1] < 0.85 and zweite >= 0.15 and not sicher
+        pegel = self.beitrag_pegel.get(b, [])
+        if sicher and pegel:
+            self.pegel_je.setdefault(name, []).append(pegel[-1])
+            self.pegel_je[name] = self.pegel_je[name][-30:]
         alt = self.sprecher_je_beitrag.get(b)
         if alt is None or (sicher, wert) > (alt[2], alt[1]):
             self.sprecher_je_beitrag[b] = (name, wert, sicher)
         self.melden({"art": "sprecher", "nr": nr, "name": name, "aehnlichkeit": wert, "sicher": sicher,
-                     "bekannt": not name.startswith("unbekannt_"), "nachtrag": b < self.beitrag_zahl})
+                     "bekannt": not name.startswith("unbekannt_"), "nachtrag": b < self.beitrag_zahl,
+                     "wahrscheinlich": dict(list(wahrsch.items())[:3]), "nachfragen": nachfragen,
+                     "nachgelernt": bool(nachgelernt)})
         if not sicher:
             return
         from .adressat import SELBST
@@ -528,6 +557,71 @@ class HoerStrom:
             if name not in self._anpassungen:
                 self._anpassungen[name] = SprecherAnpassung(name, self.anpassung_ordner)
             self.anpassung = self._anpassungen[name]
+
+    def _vorwissen(self):
+        """Erwartung vor dem Hören: wer gerade sprach und wer im Raum ist, ist wahrscheinlicher (Kontext wie im Gehirn)."""
+        v = {}
+        for n, t in self.stimmen_zeit.items():
+            if self.zeit_s - t <= 60.0:
+                v[n] = 1.5
+        if self.partner:
+            v[self.partner] = v.get(self.partner, 1.0) * 1.5
+        if self.sprecher:
+            v[self.sprecher] = v.get(self.sprecher, 1.0) * 1.3
+        da = [n for n, t in self.stimmen_zeit.items() if self.zeit_s - t <= 60.0]
+        if self.partner and da == [self.partner]:
+            # allein mit ihm und das Gespräch läuft: klingt er heiser oder weit weg, bleibt er trotzdem er
+            v[self.partner] = v.get(self.partner, 1.0) * 4.0
+        return v
+
+    def _gewoehnung_datei(self):
+        import os
+        return os.path.join(self.anpassung_ordner, "_ansprechen.json") if self.anpassung_ordner else None
+
+    def _gewoehnung_laden(self):
+        import json
+        p = self._gewoehnung_datei()
+        try:
+            with open(p, encoding="utf-8") as f:
+                return {k: float(x) for k, x in json.load(f).items()}
+        except (TypeError, OSError, ValueError, AttributeError):
+            return {}
+
+    def _gewoehnung_lernen(self, name, schritt):
+        import json, os
+        if not name:
+            return
+        self.gewoehnung[name] = round(max(-0.3, min(0.3, self.gewoehnung.get(name, 0.0) + schritt)), 3)
+        p = self._gewoehnung_datei()
+        if p:
+            try:
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                with open(p, "w", encoding="utf-8") as f:
+                    json.dump(self.gewoehnung, f)
+            except OSError:
+                pass
+
+    def _hinweis_folgen(self, a, wer, text):
+        """Jemand sagt ausdrücklich, wer gemeint ist: übergangenen Redebeitrag nachholen und daraus lernen."""
+        from .adressat import hinweis
+        art, wort = hinweis(text)
+        jetzt = self.zeit_s
+        offen = [e for e in reversed(self.letzte_enden[:-1]) if jetzt - e[0] <= 60.0 and e[3] != "an_mich"]
+        ziel = None
+        if art == "ich":
+            self._gewoehnung_lernen(wer, 0.15)
+            ziel = next((e for e in offen if e[1] == wer), None) if wer else (offen[0] if offen else None)
+        elif art == "andere":
+            ziel = next((e for e in offen if e[1] and wort and e[1].startswith(wort)), None) or \
+                next((e for e in offen if wer is None or e[1] != wer), None)
+            if ziel and ziel[1]:
+                self._gewoehnung_lernen(ziel[1], 0.15)
+                self.partner = ziel[1]
+        elif art == "nicht":
+            self._gewoehnung_lernen(wer, -0.1)
+        if ziel:
+            self.melden({"art": "nachholen", "text": ziel[2], "sprecher": ziel[1], "vor_s": round(jetzt - ziel[0], 1),
+                         "grund": "ich" if art == "ich" else "andere"})
 
     def _nachpruefen(self, nr, ton, schnell_text, liste, geprueft):
         """Langsamere, genauere Erkennung der fertigen Phrase (wie die spätere Neudeutung im Gehirn).
@@ -631,16 +725,25 @@ class HoerStrom:
             blick = self.blick[0] if self.blick and jetzt - self.blick[1] <= 3.0 else None
             beginn = self.beitrag_beginn if self.beitrag_beginn is not None else jetzt
             frage = beginn - self.frage_zeit if self.frage_zeit is not None and self.frage_zeit <= beginn + 0.5 else None
-            a = adressat.bewerten(self.letztes_ende, wer[0] if wer and wer[2] else None, personen, self.partner,
-                                  frage, blick, namen=list(self.stimmen_zeit))
+            name = wer[0] if wer and wer[2] else None
+            naeher = None
+            if name and len(self.pegel_je.get(name, [])) >= 3 and self.beitrag_pegel.get(b):
+                naeher = float(np.median(self.beitrag_pegel[b])) - float(np.median(self.pegel_je[name]))
+            a = adressat.bewerten(self.letztes_ende, name, personen, self.partner, frage, blick,
+                                  namen=list(self.stimmen_zeit), gewoehnung=self.gewoehnung.get(name, 0.0) if name else 0.0,
+                                  naeher_db=naeher)
             m["angesprochen"] = a
-            if a["stufe"] == "an_mich" and wer and wer[2]:
-                self.partner = wer[0]
+            if a["stufe"] == "an_mich" and name:
+                self.partner = name
+            folgen = (a, name, self.letztes_ende) if a.get("hinweis") else None
+            self.letzte_enden = (self.letzte_enden + [(self.zeit_s, name, self.letztes_ende, a["stufe"])])[-10:]
             self.frage_zeit = None
             if hinterher or (self.ws is not None and not self.letztes_ende.strip()):
                 m["ueberlastet"] = True                          # Text fehlt oder ist unvollständig: nachfragen
             self.ueberlast_gemeldet = False
             self.melden(_reparatur(m, self._mit_zoegern))
+            if folgen:
+                self._hinweis_folgen(*folgen)
             if self.gefuehl is not None and self.beitrag_ton:
                 ton_b, self.beitrag_ton = np.concatenate(self.beitrag_ton)[-self.rate * 20:], []
                 if self.hintergrund:
@@ -652,6 +755,8 @@ class HoerStrom:
             self.beitrag_beginn = None
             for alt in [k for k in self.sprecher_je_beitrag if k < self.beitrag_zahl - 20]:
                 self.sprecher_je_beitrag.pop(alt, None)
+            for alt in [k for k in self.beitrag_pegel if k < self.beitrag_zahl - 20]:
+                self.beitrag_pegel.pop(alt, None)
         elif sicher and self.stille_s < 0.02:
             self.melden({"art": "ende_erwartet", "text": " ".join(self.phrasen).strip()})
 

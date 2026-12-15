@@ -108,6 +108,17 @@ class TestStromFortlaufend(unittest.TestCase):
         self.assertIn("eigen", arten)
         self.assertNotIn("ende", arten)
 
+    def test_schwester_redet_mit_dir_holt_nach(self):
+        m = []
+        s = HoerStrom(strom=ScheinStrom, melden=m.append)
+        s.zeit_s = 10.0
+        s.letzte_enden = [(5.0, "schwester", "wie war dein tag", "nicht_an_mich"), (9.0, "lukas", "x", "an_mich")]
+        s._hinweis_folgen(None, "lukas", "Anima, meine Schwester redet gerade mit dir")
+        n = [x for x in m if x["art"] == "nachholen"]
+        self.assertEqual(n[0]["text"], "wie war dein tag")
+        self.assertEqual(s.partner, "schwester")
+        self.assertGreater(s.gewoehnung["schwester"], 0)
+
 
 class TestUeberlappung(unittest.TestCase):
     def _lauf(self, stimm_s):

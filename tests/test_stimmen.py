@@ -42,6 +42,21 @@ class TestStimmen(unittest.TestCase):
         name, wert = s.erkennen(einheit(0.9 * lukas + 0.436 * quer))
         self.assertTrue(Stimmen.sicher(name, wert))
 
+    def test_wahrscheinlichkeit_mit_fremd_und_vorwissen(self):
+        rng = np.random.default_rng(3)
+        lukas, schwester = einheit(rng.standard_normal(256)), einheit(rng.standard_normal(256))
+        quer = einheit(rng.standard_normal(256))
+        s = Stimmen()
+        s.anlernen("lukas", lukas)
+        s.anlernen("schwester", schwester)
+        heiser = einheit(0.58 * lukas + 0.81 * einheit(quer - (quer @ lukas) * lukas))   # Ähnlichkeit ~0,58
+        ohne = s.wahrscheinlichkeiten(heiser)
+        self.assertIn("unbekannt", ohne)
+        self.assertAlmostEqual(sum(ohne.values()), 1.0, places=2)
+        mit = s.wahrscheinlichkeiten(heiser, {"lukas": 6.0})          # allein mit ihm, Gespräch läuft
+        self.assertGreater(mit["lukas"], ohne["lukas"])
+        self.assertEqual(next(iter(mit)), "lukas")
+
 
 if __name__ == "__main__":
     unittest.main()

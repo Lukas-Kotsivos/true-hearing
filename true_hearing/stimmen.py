@@ -23,6 +23,9 @@ RATE = 16000
 SCHWELLE_SICHER = 0.68              # Ähnlichkeit (Kosinus), ab der eine Stimme sicher dieselbe Person ist
 SCHWELLE_BEKANNT = 0.55             # darunter nie diese Person; dazwischen nur Vermutung
 SCHWELLE_UNBEKANNT = 0.68           # unbekannte Stimmen zusammenfassen
+STEIL = 25.0                        # wie stark Ähnlichkeit in Wahrscheinlichkeit umschlägt
+UNBEKANNT_WERT = 0.6                # so ähnlich klingt "irgendwer Neues" im Mittel
+WAHRSCHEINLICH_SICHER = 0.7         # darunter: zwei Personen kommen in Frage, nachfragen lohnt
 
 
 def _mel(n_mels=80, n_fft=512, rate=RATE, fmin=20.0, fmax=None):
@@ -138,6 +141,24 @@ class Stimmen:
                     return f"unbekannt_{k + 1}", round(s, 3)
             self.unbekannt.append([v, 1])
             return f"unbekannt_{len(self.unbekannt)}", round(max(wert, 0.0), 3)
+
+    def wahrscheinlichkeiten(self, v, vorwissen=None):
+        """Mit welcher Wahrscheinlichkeit ist es welche Person? -> {name: p}, Summe 1, absteigend.
+        Klang (Ähnlichkeit) und Vorwissen (wer war gerade da, mit wem redet sie) werden verrechnet wie im Gehirn:
+        Erwartung mal Sinneseindruck (Bayes). "unbekannt" steht für eine Stimme, die sie noch nicht kennt.
+        Steilheit K: 0,15 Ähnlichkeit Unterschied (gemessen: gleiche Person 0,75, andere Frau 0,6) = Faktor 40."""
+        if v is None:
+            return {}
+        vorwissen = vorwissen or {}
+        with self.sperre:
+            werte = {n: float(a @ v) for n, (a, _) in self.bekannt.items()}
+            for k, (a, _) in enumerate(self.unbekannt):
+                werte[f"unbekannt_{k + 1}"] = float(a @ v)
+        werte["unbekannt"] = UNBEKANNT_WERT
+        oben = max(werte.values())
+        roh = {n: vorwissen.get(n, 1.0) * np.exp(STEIL * (w - oben)) for n, w in werte.items()}
+        summe = sum(roh.values())
+        return dict(sorted(((n, round(float(r / summe), 3)) for n, r in roh.items()), key=lambda x: -x[1]))
 
     def anlernen(self, name, v):
         """Stimme dieser Person dazulernen (Mittel über alle Beispiele) und speichern."""

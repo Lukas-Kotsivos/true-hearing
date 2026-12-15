@@ -31,6 +31,17 @@ class TestAdressat(unittest.TestCase):
         self.assertGreater(eigenanteil("das wetter ist heute schön", "Ich finde, das Wetter ist heute schön."), 0.9)
         self.assertLess(eigenanteil("wo ist der schlüssel", "Das Wetter ist heute schön."), 0.3)
 
+    def test_hinweis_von_aussen(self):
+        self.assertEqual(bewerten("Ey Anima, meine Schwester redet gerade mit dir", "lukas", 3)["hinweis"], "andere")
+        r = bewerten("ey, ich rede gerade mit dir", "jule", personen=3)
+        self.assertEqual((r["stufe"], r["hinweis"]), ("an_mich", "ich"))
+        self.assertEqual(bewerten("ich rede nicht mit dir", "jule", 3)["stufe"], "nicht_an_mich")
+
+    def test_gelernt_und_naeher(self):
+        basis = bewerten("kannst du das machen", "jule", personen=3)["wert"]
+        self.assertGreater(bewerten("kannst du das machen", "jule", personen=3, gewoehnung=0.15)["wert"], basis)
+        self.assertGreater(bewerten("kannst du das machen", "jule", personen=3, naeher_db=5)["wert"], basis)
+
 
 if __name__ == "__main__":
     unittest.main()

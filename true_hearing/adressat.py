@@ -22,6 +22,29 @@ _WORT = re.compile(r"[a-zäöüß]+")
 _DU = {"du", "dir", "dich", "dein", "deine", "deinen", "deinem", "deiner", "kannst", "hast", "bist", "willst", "weißt"}
 
 
+_FUELL = r"(?:doch |gerade |grad |grade |jetzt |die ganze zeit |schon )*"
+# Ausdrücklicher Hinweis von außen (wie ein Mensch, dem man sagt "ich rede mit dir!"): geht vor allen anderen Hinweisen
+_ICH = re.compile(r"\b(ich (rede|spreche|red|sprech) " + _FUELL + r"(mit dir|zu dir|dich an)|ich mein(e)? " + _FUELL +
+                  r"dich|du bist gemeint|(das|die frage) (war|ist|ging) (für|an) dich|hörst du (mir )?(überhaupt )?zu)\b")
+_NICHT = re.compile(r"\b(ich (rede|spreche) nicht mit dir|nicht mit dir|du bist nicht gemeint|nicht du|"
+                    r"das (war|ist) nicht (für|an) dich)\b")
+_ANDERE = re.compile(r"\b(?:meine |mein |die |der |unsere |unser )?(\w+) (redet|spricht|meint|fragt) " + _FUELL +
+                     r"(mit dir|zu dir|dich)\b")
+
+
+def hinweis(text):
+    """Sagt jemand ausdrücklich, wer gemeint ist? -> ("ich"|"nicht"|"andere", wort) oder (None, None)."""
+    t = " ".join(woerter(text))
+    if _NICHT.search(t):
+        return "nicht", None
+    m = _ANDERE.search(t)
+    if m and m.group(1) not in ("ich", "er", "sie", "es", "man", "keiner", "niemand"):
+        return "andere", m.group(1)
+    if _ICH.search(t):
+        return "ich", None
+    return None, None
+
+
 def woerter(text):
     return _WORT.findall((text or "").lower())
 
@@ -35,11 +58,21 @@ def eigenanteil(gehoert, eigen):
 
 
 def bewerten(text, sprecher=None, personen=1, partner=None, frage_vor_s=None, blick=None,
-             namen=(), selbst=SELBST):
+             namen=(), selbst=SELBST, gewoehnung=0.0, naeher_db=None):
     """-> {"wert", "stufe", "gruende"}.
     sprecher: wer spricht (Stimmabdruck), personen: wie viele Stimmen in der letzten Minute (ohne sie),
     partner: mit wem sie zuletzt sprach, frage_vor_s: vor wie vielen Sekunden sie selbst etwas gefragt hat,
-    blick: True/False/None (sieht sie an / sieht weg / unbekannt), namen: andere bekannte Namen."""
+    blick: True/False/None (sieht sie an / sieht weg / unbekannt), namen: andere bekannte Namen,
+    gewoehnung: gelernt aus Hinweisen ("ich rede mit dir"), naeher_db: so viel lauter als sonst bei dieser Stimme
+    (näher am Mikrofon oder zu ihr gedreht)."""
+    art, _ = hinweis(text)
+    if art == "ich":
+        return {"wert": 1.0, "stufe": "an_mich", "gruende": ["sagt ausdrücklich, dass ich gemeint bin"], "hinweis": "ich"}
+    if art == "nicht":
+        return {"wert": 0.05, "stufe": "nicht_an_mich", "gruende": ["sagt, dass ich nicht gemeint bin"], "hinweis": "nicht"}
+    if art == "andere":
+        return {"wert": 0.9, "stufe": "an_mich", "gruende": ["sagt mir, dass jemand anderes mit mir redet"],
+                "hinweis": "andere"}
     w = woerter(text)
     gruende = []
     wert = 0.8 if personen <= 1 else 0.3                       # allein mit ihr: fast alles ist an sie
@@ -62,6 +95,16 @@ def bewerten(text, sprecher=None, personen=1, partner=None, frage_vor_s=None, bl
     if personen > 1 and _DU & set(w):
         wert += 0.1
         gruende.append("sagt du")
+    if gewoehnung and personen > 1:
+        wert += gewoehnung
+        gruende.append("gelernt: redet oft mit mir" if gewoehnung > 0 else "gelernt: meint meist andere")
+    if naeher_db is not None and personen > 1:
+        if naeher_db >= 4:
+            wert += 0.1
+            gruende.append("lauter als sonst, näher bei mir")
+        elif naeher_db <= -6:
+            wert -= 0.1
+            gruende.append("leiser als sonst, weiter weg")
     if blick is True:
         wert += 0.3
         gruende.append("sieht mich an")
@@ -70,4 +113,4 @@ def bewerten(text, sprecher=None, personen=1, partner=None, frage_vor_s=None, bl
         gruende.append("sieht weg")
     wert = round(min(1.0, max(0.0, wert)), 2)
     stufe = "an_mich" if wert >= AN_MICH else ("unklar" if wert >= UNKLAR else "nicht_an_mich")
-    return {"wert": wert, "stufe": stufe, "gruende": gruende}
+    return {"wert": wert, "stufe": stufe, "gruende": gruende, "hinweis": None}
