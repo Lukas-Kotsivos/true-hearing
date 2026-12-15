@@ -24,6 +24,8 @@ Benutzung:
 Meldungen (dict mit "art"): wort, teil, phrase, phrase_ergaenzt, nachgeprueft, ende_erwartet, ende, ende_ergaenzt
 (ein spätes Wort nach dem Ende), weiter (doch nicht zu Ende), sinn_klar (ab hier kann die Antwort geplant werden),
 bereit (Ton sagt Ende: Antwort bereitlegen), gefuehl {valenz, erregung, bestimmtheit} je 0 bis 1 kurz nach "ende" (Tonfall, siehe gefuehlston.py),
+eigen (das Gehörte war ihr eigenes Echo: passt zum Text, den sie gerade sagt, oder zu ihrem Stimmabdruck; kein "ende"),
+"ende" trägt "quelle": "aussen" und "angesprochen" {wert, stufe an_mich|unklar|nicht_an_mich, gruende} (adressat.py),
 sprecher (wer die Phrase gesprochen hat, Stimmabdruck, mit "sicher"; "ende" trägt "sprecher"/"sprecher_sicher",
 rechnet der Abdruck noch, "sprecher_folgt" und danach "sprecher" mit "nachtrag": True).
 ende/ende_ergaenzt tragen bei Versprechern "bereinigt", "korrekturen" und "fueller" (siehe reparatur.py).
@@ -135,6 +137,13 @@ class HoerStrom:
         self.ws_start = 0.0
         self.letztes_ende_roh = ""
         self.sprecher = None                        # wer zuletzt sicher erkannt gesprochen hat (Stimmabdruck)
+        self.eigen_text = ""                        # was Anima gerade sagt (Efferenzkopie der Sprechseite)
+        self.eigen_bis = -1.0                       # bis wann Gehörtes noch ihr Nachhall sein kann
+        self.frage_zeit = None                      # wann sie zuletzt mit einer Frage aufgehört hat
+        self.blick = None                           # (auf_mich, zeit) von der Kamera, sobald es eine gibt
+        self.stimmen_zeit = {}                      # name -> zuletzt gehört (zählt Menschen im Raum)
+        self.partner = None                         # mit wem sie zuletzt gesprochen hat
+        self.beitrag_beginn = None                  # wann der laufende Redebeitrag anfing
         self.beitrag_zahl = 0                       # laufende Nummer des Redebeitrags (steigt mit jedem "ende")
         self.sprecher_je_beitrag = {}               # beitrag -> (name, aehnlichkeit, sicher), beste Phrase
         self.sprecher_offen = {}                    # beitrag -> so viele Stimmabdrücke laufen noch
@@ -192,6 +201,8 @@ class HoerStrom:
                     self.ws.hinein(v)
             if not self.spricht:
                 self.spricht = True
+                if self.beitrag_beginn is None:
+                    self.beitrag_beginn = self.zeit_s
                 if self.ende_gemeldet and self.ws is not None:
                     # neuer Redebeitrag: Wörter ab hier gehören zu ihm
                     self.beitrag_start = self.ws_alle_n
@@ -305,15 +316,25 @@ class HoerStrom:
         return " ".join(w)
 
     # ---------- Selbst sprechen (Überlappung) ----------
-    def selbst_spricht(self, an):
+    def selbst_spricht(self, an, text=None):
         """Anima spricht (an) oder hat aufgehört. Wie beim Menschen bleibt das Ohr dabei offen: redet der andere
         dazwischen, hört man innerhalb von 1 bis 3 Silben auf (Schegloff 2000); kurzes "mhm" ist nur Rückmeldung
         (Ward und Tsukahara 2000). Die eigene Stimme rechnet der Browser heraus (Echo-Unterdrückung)."""
         if not an and self.selbst and not self.dazwischen_gemeldet and not self.spricht:
             self.phrasen, self.geprueft, self.letzte_phrase_ende = [], set(), None   # Rückmeldungen verwerfen
+        if an and text:
+            self.eigen_text = (self.eigen_text + " " + text).strip()[-2000:] if self.selbst else text
+        if not an and self.selbst:
+            self.eigen_bis = self.zeit_s + 2.0                   # Nachhall und Echo-Reste
+            if self.eigen_text.rstrip().endswith("?"):
+                self.frage_zeit = self.zeit_s
         self.selbst = bool(an)
         self.ueber_seit, self.ueber_laut, self.ueber_still = None, 0.0, 0.0
         self.dazwischen_gemeldet = False
+
+    def blick_setzen(self, auf_mich):
+        """Kamera (später): sieht die Person sie gerade an? None = unbekannt."""
+        self.blick = None if auf_mich is None else (bool(auf_mich), self.zeit_s)
 
     def _ueberlappung(self, db):
         schritt = RAHMEN / self.rate
@@ -498,6 +519,9 @@ class HoerStrom:
                      "bekannt": not name.startswith("unbekannt_"), "nachtrag": b < self.beitrag_zahl})
         if not sicher:
             return
+        from .adressat import SELBST
+        if name != SELBST:
+            self.stimmen_zeit[name] = self.zeit_s
         self.sprecher = name
         if not self.anpassung_fest and self.anpassung_ordner and not name.startswith("unbekannt_"):
             from .anpassung import SprecherAnpassung
@@ -591,6 +615,28 @@ class HoerStrom:
                 m["sprecher"], m["sprecher_sicher"] = wer[0], wer[2]
             elif self.sprecher_offen.get(b):
                 m["sprecher_folgt"] = True                       # Stimmabdruck rechnet noch: "sprecher" mit nachtrag folgt
+            from . import adressat
+            anteil = adressat.eigenanteil(self.letztes_ende, self.eigen_text) if (
+                self.selbst or (self.beitrag_beginn if self.beitrag_beginn is not None else self.zeit_s) <= self.eigen_bis) else 0.0
+            if (wer and wer[0] == adressat.SELBST and wer[2]) or (anteil >= 0.6 and len(adressat.woerter(self.letztes_ende)) >= 2):
+                # Efferenzkopie passt: das war sie selbst (Echo-Rest), nicht er
+                self.melden({"art": "eigen", "text": self.letztes_ende, "anteil": round(anteil, 2)})
+                self.phrasen, self.geprueft, self.beitrag_ton = [], set(), []
+                self.beitrag_zahl += 1
+                self.beitrag_beginn = None
+                return
+            m["quelle"] = "aussen"
+            jetzt = self.zeit_s
+            personen = sum(1 for t in self.stimmen_zeit.values() if jetzt - t <= 60.0) or 1
+            blick = self.blick[0] if self.blick and jetzt - self.blick[1] <= 3.0 else None
+            beginn = self.beitrag_beginn if self.beitrag_beginn is not None else jetzt
+            frage = beginn - self.frage_zeit if self.frage_zeit is not None and self.frage_zeit <= beginn + 0.5 else None
+            a = adressat.bewerten(self.letztes_ende, wer[0] if wer and wer[2] else None, personen, self.partner,
+                                  frage, blick, namen=list(self.stimmen_zeit))
+            m["angesprochen"] = a
+            if a["stufe"] == "an_mich" and wer and wer[2]:
+                self.partner = wer[0]
+            self.frage_zeit = None
             if hinterher or (self.ws is not None and not self.letztes_ende.strip()):
                 m["ueberlastet"] = True                          # Text fehlt oder ist unvollständig: nachfragen
             self.ueberlast_gemeldet = False
@@ -603,6 +649,7 @@ class HoerStrom:
                     self._gefuehl_hoeren(ton_b, b)
             self.phrasen, self.geprueft = [], set()
             self.beitrag_zahl += 1
+            self.beitrag_beginn = None
             for alt in [k for k in self.sprecher_je_beitrag if k < self.beitrag_zahl - 20]:
                 self.sprecher_je_beitrag.pop(alt, None)
         elif sicher and self.stille_s < 0.02:

@@ -1,0 +1,73 @@
+"""Ich, du, die anderen: kommt das von mir selbst, und redet er mit mir?
+
+Im Gehirn:
+- Eigene Stimme: Beim Sprechen schickt die Sprechplanung eine Kopie des geplanten Lauts an die Hörrinde
+  ("Efferenzkopie"). Passt das Gehörte zur Vorhersage, wird es gedämpft und als "ich" markiert (N1-Dämpfung,
+  Whitford 2017). Innere Sprache läuft nie über das Ohr. Hier schickt die Sprechseite den Text, den Anima
+  gerade sagt, und ihren Stimmabdruck: beides ist die Vorhersage.
+- Angesprochen sein: Menschen entscheiden das aus mehreren Hinweisen zugleich: der eigene Name (er zieht die
+  Aufmerksamkeit auch aus fremden Gesprächen, Cocktailparty-Effekt), Blick, wer zuletzt mit wem sprach,
+  ob man gerade etwas gefragt hat, wie viele im Raum sind (Jovanovic 2006: 77 % ohne Blick, 83 % mit;
+  Sprachmodelle allein raten schlecht). Darum zählt hier jeder Hinweis einzeln mit Gewicht; der Blick hat
+  einen festen Platz, wiegt aber 0, solange keine Kamera ihn liefert.
+
+wert >= 0.7: an mich. 0.4 bis 0.7: unklar (kurz hinsehen, "hm?" oder nachfragen). Unter 0.4: nicht an mich
+(zuhören, nicht antworten). Ob der Inhalt zu ihr passt, entscheidet die Denkseite (Testbench), nicht das Ohr.
+"""
+import re
+
+SELBST = "anima"
+AN_MICH, UNKLAR = 0.7, 0.4
+_WORT = re.compile(r"[a-zäöüß]+")
+_DU = {"du", "dir", "dich", "dein", "deine", "deinen", "deinem", "deiner", "kannst", "hast", "bist", "willst", "weißt"}
+
+
+def woerter(text):
+    return _WORT.findall((text or "").lower())
+
+
+def eigenanteil(gehoert, eigen):
+    """Wie viel des Gehörten steht im Text, den sie selbst gerade sagt (0..1)?"""
+    g, e = woerter(gehoert), set(woerter(eigen))
+    if not g or not e:
+        return 0.0
+    return sum(w in e for w in g) / len(g)
+
+
+def bewerten(text, sprecher=None, personen=1, partner=None, frage_vor_s=None, blick=None,
+             namen=(), selbst=SELBST):
+    """-> {"wert", "stufe", "gruende"}.
+    sprecher: wer spricht (Stimmabdruck), personen: wie viele Stimmen in der letzten Minute (ohne sie),
+    partner: mit wem sie zuletzt sprach, frage_vor_s: vor wie vielen Sekunden sie selbst etwas gefragt hat,
+    blick: True/False/None (sieht sie an / sieht weg / unbekannt), namen: andere bekannte Namen."""
+    w = woerter(text)
+    gruende = []
+    wert = 0.8 if personen <= 1 else 0.3                       # allein mit ihr: fast alles ist an sie
+    gruende.append("allein mit mir" if personen <= 1 else f"{personen} Stimmen im Raum")
+    if selbst in w:
+        wert += 0.45 if w.index(selbst) <= 1 or w[-1] == selbst else 0.3
+        gruende.append("mein Name")
+    andere = [n for n in namen if n and n != selbst and n in w[:2]]
+    if andere and selbst not in w:
+        wert -= 0.45
+        gruende.append("redet " + andere[0] + " an")
+    if frage_vor_s is not None and frage_vor_s <= 5.0:
+        wert += 0.3
+        gruende.append("Antwort auf meine Frage")
+    if partner and sprecher and sprecher == partner and personen > 1:
+        wert += 0.2
+        gruende.append("redet gerade mit mir")
+    elif partner and sprecher and sprecher != partner and personen > 1 and selbst not in w:
+        wert -= 0.1
+    if personen > 1 and _DU & set(w):
+        wert += 0.1
+        gruende.append("sagt du")
+    if blick is True:
+        wert += 0.3
+        gruende.append("sieht mich an")
+    elif blick is False:
+        wert -= 0.2
+        gruende.append("sieht weg")
+    wert = round(min(1.0, max(0.0, wert)), 2)
+    stufe = "an_mich" if wert >= AN_MICH else ("unklar" if wert >= UNKLAR else "nicht_an_mich")
+    return {"wert": wert, "stufe": stufe, "gruende": gruende}

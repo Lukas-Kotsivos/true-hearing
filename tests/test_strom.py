@@ -85,6 +85,29 @@ class TestStromFortlaufend(unittest.TestCase):
         self.assertNotIn("ueberlastet", ende[0])
         self.assertLess(arten.index("los"), arten.index("ende"))
 
+    def _ende_lauf(self, eigen_text=None):
+        m = []
+        s = HoerStrom(strom=ScheinStrom, melden=m.append)
+        y = np.concatenate([np.zeros(int(0.7 * R), np.float32), stimme(), np.zeros(R, np.float32)])
+        y = y + np.random.default_rng(2).standard_normal(len(y)).astype(np.float32) * 0.001
+        for i in range(0, len(y), 320):
+            if i == int(0.3 * R) // 320 * 320 and eigen_text:
+                s.selbst_spricht(True, eigen_text)             # sie hat gerade das gesagt, jetzt hallt es nach
+                s.selbst_spricht(False)
+            s.hinein(y[i:i + 320])
+        return m
+
+    def test_allein_ist_alles_an_sie(self):
+        ende = [x for x in self._ende_lauf() if x["art"] == "ende"]
+        self.assertEqual(ende[0]["quelle"], "aussen")
+        self.assertEqual(ende[0]["angesprochen"]["stufe"], "an_mich")
+
+    def test_eigenes_echo_ist_kein_redebeitrag(self):
+        m = self._ende_lauf(" ".join(WOERTER) + ".")
+        arten = [x["art"] for x in m]
+        self.assertIn("eigen", arten)
+        self.assertNotIn("ende", arten)
+
 
 class TestUeberlappung(unittest.TestCase):
     def _lauf(self, stimm_s):

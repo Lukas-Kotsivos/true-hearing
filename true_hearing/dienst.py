@@ -8,7 +8,9 @@
   POST /live/<id>              Ton-Stück (16 kHz, 16 bit, mono, roh) -> neue Meldungen (Wörter, Phrasen, Ende)
   POST /stimme/anlernen?name=x  Stimme einer Person lernen (etwa 30 s Ton)
   POST /live/<id>/das_war?name=x  letzten Redebeitrag dieser Person zuordnen (Stimme dazulernen)
-  POST /live/<id>/spricht      {"an": true|false}: Anima spricht gerade (Meldungen "dazwischen", "rueckmeldung")
+  POST /live/<id>/spricht      {"an": true|false, "text": "was sie sagt"}: Anima spricht gerade (Meldungen
+                               "dazwischen", "rueckmeldung"; mit text erkennt das Ohr ihr eigenes Echo: "eigen")
+  POST /live/<id>/blick        {"auf_mich": true|false|null}: Kamera, sieht die Person sie an (später)
   POST /live/<id>/ende         Schluss: restliche Meldungen + Auswertung beider Hälften der ganzen Aufnahme
 Start: python3 -m true_hearing.dienst   (Port über TRUE_HEARING_PORT)"""
 import json, os, subprocess, threading, time, uuid
@@ -175,10 +177,17 @@ class Anfrage(BaseHTTPRequestHandler):
                 return self._senden(200 if ok else 400, {"gelernt": bool(ok), "stimmen": STIMMEN.namen()})
             if len(teile) > 3 and teile[3] == "spricht":
                 try:
-                    an = bool(json.loads(self.rfile.read(n) or b"{}").get("an"))
-                except ValueError:
+                    d = json.loads(self.rfile.read(n) or b"{}")
+                    an, text = bool(d.get("an")), d.get("text")
+                except (ValueError, AttributeError):
                     return self._senden(400, {"fehler": "JSON {\"an\": true|false} erwartet"})
-                e["strom"].selbst_spricht(an)
+                e["strom"].selbst_spricht(an, text if isinstance(text, str) else None)
+                return self._senden(200, {"meldungen": live_neu(e)})
+            if len(teile) > 3 and teile[3] == "blick":
+                try:
+                    e["strom"].blick_setzen(json.loads(self.rfile.read(n) or b"{}").get("auf_mich"))
+                except (ValueError, AttributeError):
+                    return self._senden(400, {"fehler": "JSON {\"auf_mich\": true|false|null} erwartet"})
                 return self._senden(200, {"meldungen": live_neu(e)})
             if n:
                 x = np.frombuffer(self.rfile.read(n), dtype=np.int16).astype(np.float32) / 32768.0
