@@ -63,7 +63,12 @@ def lauf(p, strom=False, echtzeit=False):
             if warte > 0:
                 time.sleep(warte)
     ende = s.wechsel.laut_ende
-    return m, ende
+    n = len(m)
+    ws = s.ws
+    s.ws = None
+    if ws is not None:
+        ws.schluss()                              # Wortfeld freigeben (es hält sonst die Rechensperre)
+    return m[:n], ende
 
 
 if __name__ == "__main__":
