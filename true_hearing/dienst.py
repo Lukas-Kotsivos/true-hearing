@@ -12,6 +12,8 @@
                                "dazwischen", "rueckmeldung"; mit text erkennt das Ohr ihr eigenes Echo: "eigen")
   POST /live/<id>/eigenton?ab_s=0  abgespielter eigener Ton (pcm16, 16 kHz, mono), ab_s = Abspielbeginn ab jetzt:
                                Bezug, um ihr Echo im Mikrofon nicht als Dazwischenreden zu zählen
+  POST /formen?text=..&fokus=..&lage_von=..&spann_von=..&lage_bis=..&spann_bis=..&f0_an=..&db_an=..&staerke=..
+                               Kleinhirn-Stufe fürs Sprechen: Stück (pcm16) nachformen, Endzustand in X-Ende-F0/X-Ende-DB
   POST /live/<id>/blick        {"auf_mich": true|false|null}: Kamera, sieht die Person sie an (später)
   POST /live/<id>/ende         Schluss: restliche Meldungen + Auswertung beider Hälften der ganzen Aufnahme
 Start: python3 -m true_hearing.dienst   (Port über TRUE_HEARING_PORT)"""
@@ -178,6 +180,29 @@ class Anfrage(BaseHTTPRequestHandler):
             stuecke = [ton[i:i + 16000 * 4] for i in range(0, max(1, len(ton) - 16000), 16000 * 4)]
             n_gut = sum(STIMMEN.anlernen(name, ABDRUCK(x)) for x in stuecke if len(x) >= 16000)
             return self._senden(200, {"name": name, "stuecke": n_gut, "stimmen": STIMMEN.namen()})
+        if url.path == "/formen":
+            # Kleinhirn-Stufe: vertontes Stück (pcm16 16 kHz) nachformen -> pcm16, Endzustand in Kopfzeilen
+            from . import kleinhirn
+            q = parse_qs(url.query)
+            zahl = lambda k, d=None: float(q[k][0]) if k in q and q[k][0] not in ("", "null") else d
+            n = int(self.headers.get("Content-Length", 0))
+            roh = self.rfile.read(n) if n else b""
+            ton = np.frombuffer(roh[: len(roh) // 2 * 2], dtype=np.int16).astype(np.float32) / 32768.0
+            von = (zahl("lage_von", 0.0), zahl("spann_von", 1.0))
+            bis = (zahl("lage_bis", von[0]), zahl("spann_bis", von[1]))
+            an = (zahl("f0_an"), zahl("db_an")) if "f0_an" in q or "db_an" in q else None
+            aus, info = kleinhirn.formen(ton, 16000, (q.get("text") or [""])[0], (q.get("fokus") or [None])[0],
+                                         von, bis, an, zahl("staerke", 1.0))
+            b = (np.clip(aus, -1, 1) * 32767).astype(np.int16).tobytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(len(b)))
+            self.send_header("X-Ende-F0", str(info["ende_f0"]))
+            self.send_header("X-Ende-DB", str(info["ende_db"]))
+            self.send_header("X-Fokus-S", json.dumps(info["fokus_s"]))
+            self.end_headers()
+            self.wfile.write(b)
+            return
         if url.path == "/live/start":
             k = live_start((parse_qs(url.query).get("sprecher") or [None])[0])
             if not k:
