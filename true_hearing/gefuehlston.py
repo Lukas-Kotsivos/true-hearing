@@ -43,7 +43,7 @@ def _laden():
             super().__init__(config)
             self.wav2vec2 = Wav2Vec2Model(config)
             self.classifier = Kopf(config)
-            self.init_weights()
+            self.post_init()
 
         def forward(self, x):
             h = self.wav2vec2(x)[0].mean(dim=1)
