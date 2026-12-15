@@ -23,7 +23,8 @@ Benutzung:
     s.schluss()
 Meldungen (dict mit "art"): wort, teil, phrase, phrase_ergaenzt, nachgeprueft, ende_erwartet, ende, ende_ergaenzt
 (ein spätes Wort nach dem Ende), weiter (doch nicht zu Ende), sinn_klar (ab hier kann die Antwort geplant werden),
-bereit (Ton sagt Ende: Antwort bereitlegen), sprecher (wer die Phrase gesprochen hat, Stimmabdruck; "ende" trägt dann auch "sprecher").
+bereit (Ton sagt Ende: Antwort bereitlegen), gefuehl {valenz, erregung, bestimmtheit} je 0 bis 1 kurz nach "ende" (Tonfall, siehe gefuehlston.py),
+sprecher (wer die Phrase gesprochen hat, Stimmabdruck; "ende" trägt dann auch "sprecher").
 ende/ende_ergaenzt tragen bei Versprechern "bereinigt", "korrekturen" und "fueller" (siehe reparatur.py).
 los (Ton und Wortlaut: jetzt antworten, siehe wechsel.py), dazwischen / rueckmeldung (während Anima spricht,
 siehe selbst_spricht), halten (Pause, aber er redet noch), ueberlastet (das Wortfeld kommt nicht hinterher, Text kommt später;
@@ -72,7 +73,7 @@ _KANTEN = np.unique(np.geomspace(4, 80, 13).astype(int))           # 250 Hz bis 
 class HoerStrom:
     def __init__(self, schnell=None, genau=None, melden=None, rate=RATE, pause_phrase_s=0.25, ende_sicher_s=0.35,
                  ende_unsicher_s=0.9, min_abstand_s=0.12, max_ohne_anstoss_s=0.45, uhr=time.monotonic,
-                 hintergrund=True, strom=None, anpassung=None, stimmen=None, anpassung_ordner=None):
+                 hintergrund=True, strom=None, anpassung=None, stimmen=None, anpassung_ordner=None, gefuehl=None):
         """schnell: Satz-Erkenner callable(ton, rate) -> Text, wird im Silbentakt angestoßen.
         strom: statt dessen ein fortlaufendes Wortfeld, callable(melden) -> Objekt mit hinein(), schluss(),
         gehoert_bis und verzoegerung_ms (z. B. wortfeld_strom.WortStrom). Es hört jeden Laut einmal mit."""
@@ -82,6 +83,7 @@ class HoerStrom:
         self.anpassung = anpassung                  # anpassung.SprecherAnpassung der Person, die spricht
         self.anpassung_fest = anpassung is not None
         self.stimmen = stimmen                      # (stimmen.Abdruck, stimmen.Stimmen) oder None
+        self.gefuehl = gefuehl                      # callable(ton, rate) -> {"valenz", "erregung", "bestimmtheit"}
         self.anpassung_ordner = anpassung_ordner
         self._anpassungen = {}
         self.melden = melden or (lambda m: None)
@@ -132,6 +134,7 @@ class HoerStrom:
         self.ws_start = 0.0
         self.letztes_ende_roh = ""
         self.sprecher = None                        # wer zuletzt gesprochen hat (Stimmabdruck)
+        self.beitrag_ton = []                       # Ton aller Phrasen des laufenden Redebeitrags
         self.ueberlast_gemeldet = False
         self.sinn_n = 0                             # bei so vielen festen Wörtern kam zuletzt "sinn_klar"
         self.spektrum_alt = None                    # für das Zögern-Erkennen ("äh": gleichbleibender Klang)
@@ -441,6 +444,8 @@ class HoerStrom:
                 threading.Thread(target=self._nachpruefen, args=(nr, ton, text, self.phrasen, self.geprueft), daemon=True).start()
             else:
                 self._nachpruefen(nr, ton, text, self.phrasen, self.geprueft)
+        if self.gefuehl is not None:
+            self.beitrag_ton.append(ton)
         if self.stimmen is not None and len(ton) >= int(0.6 * self.rate):
             if self.hintergrund:
                 threading.Thread(target=self._wer_spricht, args=(nr, ton), daemon=True).start()
@@ -450,6 +455,16 @@ class HoerStrom:
         self.pegel, self.hypo_alt, self.hypo, self.erkannt = [], [], [], 0
         self.laut_bis, self.hypo_bis, self.hypo_text = 0, -1, ""
         self._ende_pruefen()
+
+    def _gefuehl_hoeren(self, ton):
+        """Tonfall des ganzen Redebeitrags bewerten (rechte Hörrinde, Mandelkern): kommt kurz nach "ende"."""
+        try:
+            g = self.gefuehl(ton, self.rate)
+        except Exception as ex:
+            self.melden({"art": "fehler", "fehler": "Gefühl: " + repr(ex)})
+            return
+        if g:
+            self.melden(dict({"art": "gefuehl", "sprecher": self.sprecher}, **g))
 
     def _wer_spricht(self, nr, ton):
         """Stimmfelder: wer hat diese Phrase gesprochen? Bekannte Person stellt das Einstellen auf sie ein."""
@@ -556,6 +571,12 @@ class HoerStrom:
                 m["ueberlastet"] = True                          # Text fehlt oder ist unvollständig: nachfragen
             self.ueberlast_gemeldet = False
             self.melden(_reparatur(m, self._mit_zoegern))
+            if self.gefuehl is not None and self.beitrag_ton:
+                ton_b, self.beitrag_ton = np.concatenate(self.beitrag_ton)[-self.rate * 20:], []
+                if self.hintergrund:
+                    threading.Thread(target=self._gefuehl_hoeren, args=(ton_b,), daemon=True).start()
+                else:
+                    self._gefuehl_hoeren(ton_b)
             self.phrasen, self.geprueft = [], set()
         elif sicher and self.stille_s < 0.02:
             self.melden({"art": "ende_erwartet", "text": " ".join(self.phrasen).strip()})

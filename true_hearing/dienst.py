@@ -70,9 +70,14 @@ def live_start(sprecher=None):
         from .anpassung import SprecherAnpassung
         anpassung = SprecherAnpassung(sprecher, os.path.join(LAUFZEIT, "sprecher"))
     stimmen = (ABDRUCK, STIMMEN) if ABDRUCK.verfuegbar() else None
+    gefuehl = None
+    if os.environ.get("TRUE_HEARING_GEFUEHL", "an") != "aus":
+        from . import gefuehlston
+        if gefuehlston.vorhanden():
+            gefuehl = gefuehlston.bewerten
     if STROM_FABRIK:
         strom = HoerStrom(strom=STROM_FABRIK, genau=genau, melden=melden, anpassung=anpassung, stimmen=stimmen,
-                          anpassung_ordner=os.path.join(LAUFZEIT, "sprecher"))
+                          anpassung_ordner=os.path.join(LAUFZEIT, "sprecher"), gefuehl=gefuehl)
     elif WORTFELD.erreichbar():
         strom = HoerStrom(schnell=lambda a, r: WORTFELD(a, r), melden=melden)
     else:

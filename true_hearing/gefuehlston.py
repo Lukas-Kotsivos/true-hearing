@@ -65,6 +65,17 @@ def verfuegbar():
         return False
 
 
+def vorhanden():
+    """Ist das Modell schon geladen worden (liegt im Hugging-Face-Zwischenspeicher)? Lädt nichts herunter."""
+    if not verfuegbar():
+        return False
+    try:
+        from huggingface_hub import try_to_load_from_cache
+        return isinstance(try_to_load_from_cache(MODELL, "config.json"), str)
+    except Exception:
+        return False
+
+
 def bewerten(ton, rate=16000):
     """-> {"erregung", "bestimmtheit", "valenz"} je 0 bis 1 (0,5 = neutral), oder None ohne Modell."""
     if len(ton) < rate * 0.5 or not verfuegbar():
