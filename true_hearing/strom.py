@@ -23,7 +23,8 @@ Benutzung:
     s.schluss()
 Meldungen (dict mit "art"): wort, teil, phrase, phrase_ergaenzt, nachgeprueft, ende_erwartet, ende, ende_ergaenzt
 (ein spätes Wort nach dem Ende), weiter (doch nicht zu Ende), sinn_klar (ab hier kann die Antwort geplant werden),
-bereit (Ton sagt Ende: Antwort bereitlegen), los (Ton und Wortlaut: jetzt antworten, siehe wechsel.py), dazwischen / rueckmeldung (während Anima spricht,
+bereit (Ton sagt Ende: Antwort bereitlegen), ende/ende_ergaenzt tragen bei Versprechern "bereinigt", "korrekturen" und "fueller" (siehe reparatur.py).
+los (Ton und Wortlaut: jetzt antworten, siehe wechsel.py), dazwischen / rueckmeldung (während Anima spricht,
 siehe selbst_spricht), halten (Pause, aber er redet noch), ueberlastet (das Wortfeld kommt nicht hinterher, Text kommt später;
 "ende" trägt dann "ueberlastet": true, wenn der Text fehlt).
 """
@@ -35,6 +36,7 @@ import numpy as np
 from .hirnstamm import Colliculus
 from .ohr import Schnecke
 from .signal import RATE, halbtoene
+from .reparatur import bereinigen
 from .wechsel import Wechsel
 
 RAHMEN = 160                      # 10 ms
@@ -51,6 +53,18 @@ def _woerter(t):
 
 def _rein(w):
     return w.strip(".,!?;:\"'").lower()
+
+
+def _reparatur(m, mit_zoegern=None):
+    """Versprecher im Redebeitrag: bereinigte Fassung und Korrekturen dazulegen; "text" bleibt wörtlich."""
+    b, k, f = bereinigen(mit_zoegern(m.get("text", "")) if mit_zoegern else m.get("text", ""))
+    if k or f:
+        m["bereinigt"], m["korrekturen"], m["fueller"] = b, k, f
+    return m
+
+
+_FENSTER = np.hanning(2 * RAHMEN).astype(np.float32)
+_KANTEN = np.unique(np.geomspace(4, 80, 13).astype(int))           # 250 Hz bis 5 kHz, Bänder wie im Ohr breiter
 
 
 class HoerStrom:
@@ -111,6 +125,10 @@ class HoerStrom:
         self.ws_start = 0.0
         self.ueberlast_gemeldet = False
         self.sinn_n = 0                             # bei so vielen festen Wörtern kam zuletzt "sinn_klar"
+        self.spektrum_alt = None                    # für das Zögern-Erkennen ("äh": gleichbleibender Klang)
+        self.ruhig_s, self.ruhig_start = 0.0, 0.0
+        self.zoegern = []                           # [start, ende, wortstelle] im laufenden Redebeitrag
+        self.letzter_rahmen = np.zeros(RAHMEN, np.float32)
         self.selbst = False                         # Anima spricht gerade selbst
         self.ueber_seit, self.ueber_laut, self.ueber_still = None, 0.0, 0.0
         self.dazwischen_gemeldet = False
@@ -139,6 +157,7 @@ class HoerStrom:
             self.boden = db
         self.boden = min(db, self.boden + 0.02) if db > self.boden else 0.9 * self.boden + 0.1 * db
         laut = db > self.boden + 12
+        self._zoegern_pruefen(r, laut)
         self.wechsel.rahmen(self.zeit_s, laut, db)
         if self.selbst:
             self._ueberlappung(db)
@@ -170,6 +189,7 @@ class HoerStrom:
                     self.melden({"art": "weiter", "nach_bereit": True})   # bereitgelegte Antwort verwerfen
                 if self.ende_gemeldet:
                     self.sinn_n = 0
+                    self.zoegern = []
                 if self.wechsel.los or self.ende_gemeldet:
                     self.wechsel.neuer_beitrag()
                 self.ende_gemeldet = False
@@ -210,6 +230,9 @@ class HoerStrom:
             self.offen_seit = m.get("gehoert_bis_s", 0.0)
         self.ws_offen = offen
         fertig = alle[:-1] if offen else alle
+        for z in self.zoegern:
+            if z[2] is None and self.ws is not None and self._ws_bis() >= z[0] + self.ws.verzoegerung_ms / 1000:
+                z[2] = len(alle)                                 # so viele Wörter standen vor dem Zögern
         for i in range(len(self.ws_woerter), len(fertig)):
             self.melden({"art": "wort", "wort": fertig[i], "nr": i, "gehoert_bis_s": round(m.get("gehoert_bis_s", 0), 2)})
         self.ws_woerter = fertig
@@ -217,11 +240,53 @@ class HoerStrom:
         self.ws_text = " ".join(alle)
         if self.ende_gemeldet and not self.spricht and self.ws_text != self.letztes_ende:
             self.letztes_ende = self.ws_text                     # Nachzügler nach dem Ende
-            self.melden({"art": "ende_ergaenzt", "text": self.letztes_ende})
+            self.melden(_reparatur({"art": "ende_ergaenzt", "text": self.letztes_ende}, self._mit_zoegern))
             return
         self.hypo = alle
         self.melden({"art": "teil", "text": self.ws_text, "fest": len(fertig),
                      "gehoert_bis_s": round(m.get("gehoert_bis_s", 0), 2)})
+
+    # ---------- Zögern ("äh", "ähm") ----------
+    def _zoegern_pruefen(self, r, laut):
+        """Gefülltes Zögern: ein stimmhafter Laut, dessen Klang über 0,2 s gleich bleibt. In normaler Rede wechselt
+        der Klang alle 50 bis 150 ms (Laut zu Laut); selbst langsame Rede hatte im Versuch keine so ruhige Strecke.
+        Das Gehirn wertet "äh" als "ich rede noch" (Clark und Fox Tree 2002) und als Hinweis auf eine Korrektur."""
+        stueck = np.concatenate([self.letzter_rahmen, r])
+        self.letzter_rahmen = r
+        if not laut:
+            self._zoegern_ende()
+            self.spektrum_alt = None
+            return
+        leistung = np.abs(np.fft.rfft(stueck * _FENSTER)) ** 2
+        sp = np.log(np.add.reduceat(leistung, _KANTEN)[:-1] / np.diff(_KANTEN) + 1e-9)   # Klanghülle in 12 Bändern
+        if self.spektrum_alt is not None:
+            fluss = float(np.mean(np.abs(sp - self.spektrum_alt)))
+            if fluss < 0.28:
+                if self.ruhig_s == 0.0:
+                    self.ruhig_start = self.zeit_s - RAHMEN / self.rate
+                self.ruhig_s += RAHMEN / self.rate
+            else:
+                self._zoegern_ende()
+        self.spektrum_alt = sp
+
+    def _zoegern_ende(self):
+        if self.ruhig_s >= 0.2:
+            self.zoegern.append([self.ruhig_start, self.ruhig_start + self.ruhig_s, None])
+            self.wechsel.zoegern_ende = self.ruhig_start + self.ruhig_s
+            self.melden({"art": "zoegern", "dauer_s": round(self.ruhig_s, 2), "zeit_s": round(self.ruhig_start, 2)})
+        self.ruhig_s = 0.0
+
+    def _mit_zoegern(self, text):
+        """Vom Erkenner weggelassene "äh" an ihrer Stelle einsetzen (für die Versprecher-Erkennung)."""
+        w = _woerter(text)
+        if not self.zoegern or any(_rein(x) in ("äh", "ähm", "öhm", "hm") for x in w):
+            return text
+        for z in sorted((z for z in self.zoegern if z[2] is not None), key=lambda z: -z[2]):
+            k = min(z[2], len(w))
+            if 0 < k < len(w):
+                vor = w[k - 1].rstrip(",")
+                w = w[:k - 1] + [vor + ",", "äh,"] + w[k:]
+        return " ".join(w)
 
     # ---------- Selbst sprechen (Überlappung) ----------
     def selbst_spricht(self, an):
@@ -390,7 +455,7 @@ class HoerStrom:
         if liste is not self.phrasen and len(geprueft) == len(liste):
             neu = " ".join(liste).strip()
             if neu and neu != self.letztes_ende and _woerter(neu) != _woerter(self.letztes_ende):
-                self.melden({"art": "ende_ergaenzt", "text": neu, "nachgeprueft": True})
+                self.melden(_reparatur({"art": "ende_ergaenzt", "text": neu, "nachgeprueft": True}, self._mit_zoegern))
 
     def _grenzton(self, ton):
         """Rechte Hälfte: Tonhöhe der letzten 0,6 s, Ende fallend, steigend oder schwebend."""
@@ -442,7 +507,7 @@ class HoerStrom:
             if hinterher or (self.ws is not None and not self.letztes_ende.strip()):
                 m["ueberlastet"] = True                          # Text fehlt oder ist unvollständig: nachfragen
             self.ueberlast_gemeldet = False
-            self.melden(m)
+            self.melden(_reparatur(m, self._mit_zoegern))
             self.phrasen, self.geprueft = [], set()
         elif sicher and self.stille_s < 0.02:
             self.melden({"art": "ende_erwartet", "text": " ".join(self.phrasen).strip()})

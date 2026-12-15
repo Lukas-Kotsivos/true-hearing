@@ -37,6 +37,7 @@ class Wechsel:
         self.los_zeit = -10.0
         self.gehalten = False
         self.bereit = False
+        self.zoegern_ende = -10.0             # Ende des letzten "äh" (vom Hörstrom gesetzt)
 
     # ---------- Eingang je Rahmen ----------
     def kern(self, zeit):
@@ -81,6 +82,7 @@ class Wechsel:
         h["ton"] = ton
         h["ton_zu"] = ton in ("fallend", "steigend")
         h["ton_offen"] = ton == "schwebend"
+        h["aeh_ton"] = self.laut_ende - self.zoegern_ende < 0.06       # endet auf "äh": er sucht noch
         # Dehnung: vom letzten Silbenkern bis zum Verstummen, gemessen am eigenen Takt (normal etwa ein halber Takt)
         letzter = self.kerne[-1] if self.kerne else self.laut_ende
         h["gedehnt"] = (self.laut_ende - letzter) > 0.75 * self.takt
@@ -119,7 +121,7 @@ class Wechsel:
         ausgeblieben = stille > 1.5 * self.takt + 0.03
         h["silbe_ausgeblieben"] = ausgeblieben
         ton_punkte = sum(bool(h[k]) for k in ("ton_zu", "gedehnt", "leiser", "silbe_ausgeblieben"))
-        halte = [k for k in ("ton_offen", "satz_offen", "aeh") if h.get(k)]
+        halte = [k for k in ("ton_offen", "satz_offen", "aeh", "aeh_ton") if h.get(k)]
         if halte and ausgeblieben and not self.gehalten:
             self.gehalten = True
             self.melden({"art": "halten", "gruende": halte, "nach_pause_s": round(stille, 2)})

@@ -111,5 +111,32 @@ class TestUeberlappung(unittest.TestCase):
         self.assertNotIn("dazwischen", arten)
 
 
+def aeh(d=0.45, f0=120.0):
+    """Gefülltes Zögern: gleichbleibender Vokal (Formanten wie "ä"), leichtes Zittern der Tonhöhe."""
+    t = np.arange(int(d * R)) / R
+    ph = 2 * np.pi * (f0 * t + 3 * np.sin(2 * np.pi * 4 * t) / (2 * np.pi * 4))
+    quelle = sum(np.sin(k * ph) / k for k in range(1, 30))
+    f = np.fft.rfftfreq(len(quelle), 1 / R)
+    huelle = sum(1 / (1 + ((f - F) / 80) ** 2) for F in (550, 1800, 2500))
+    y = np.fft.irfft(np.fft.rfft(quelle) * huelle, len(quelle))
+    return (y / np.abs(y).max() * 0.1 * np.sin(np.pi * t / d) ** 0.3).astype(np.float32)
+
+
+class TestZoegern(unittest.TestCase):
+    def test_aeh_erkannt_und_haelt(self):
+        m = []
+        s = HoerStrom(schnell=schein, melden=m.append, hintergrund=False)
+        y = np.concatenate([np.zeros(R // 2)] + [silbe(0.18) for _ in range(5)] + [aeh(), np.zeros(int(0.6 * R))]
+                           + [silbe(0.18) for _ in range(4)] + [np.zeros(R)]).astype(np.float32)
+        y += np.random.default_rng(0).standard_normal(len(y)).astype(np.float32) * 0.001
+        for i in range(0, len(y), 320):
+            s.hinein(y[i:i + 320])
+        arten = [x["art"] for x in m]
+        self.assertEqual(arten.count("zoegern"), 1)
+        halten = [x for x in m if x["art"] == "halten"]
+        self.assertTrue(halten and "aeh_ton" in halten[0]["gruende"])
+        self.assertLess(arten.index("halten"), arten.index("ende"))
+
+
 if __name__ == "__main__":
     unittest.main()
