@@ -12,7 +12,8 @@ Hinweise auf "fertig": Grenzton fällt oder steigt (Frage), letzte Silbe gedehnt
 nach dem Wortlaut zu, und die nächste Silbe bleibt aus, obwohl sie nach dem eigenen Takt des Sprechers fällig wäre
 (Gleichtakt-Gedanke, Wilson und Wilson 2005; Takt ist nicht fest, er wird laufend mitgelernt).
 Hinweise auf "ich rede noch": Ton bleibt schwebend, "äh"/"ähm", Satz offen ("und", "weil" ...).
-Daraus entsteht "los" (mit Sicherheit 0 bis 1) oder "halten" (mit Grund).
+Daraus entsteht "bereit" (nur aus dem Ton: Antwort bereitlegen), "los" (Ton und Wortlaut: jetzt sprechen, mit
+Sicherheit 0 bis 1) oder "halten" (mit Grund).
 
 Zeitbezug: alles in gehörter Zeit (Sekunden seit Beginn), Rahmen zu 10 ms.
 """
@@ -21,12 +22,11 @@ HALTE_WOERTER = {"äh", "ähm", "öhm", "hm", "ehm", "em", "uh", "um", "also"}
 
 
 class Wechsel:
-    def __init__(self, melden, grenzton, wortlage, punkte_schnell=3, punkte_mittel=2):
+    def __init__(self, melden, grenzton, wortlage):
         """melden(dict); grenzton() -> "fallend"/"steigend"/"schwebend"/"unklar" für den eben verklungenen Ton;
         wortlage() -> (woerter, vollstaendig): bisher erkannte Wörter und ob das Wortfeld das Verstummen schon
         gehört hat."""
         self.melden, self.grenzton, self.wortlage = melden, grenzton, wortlage
-        self.punkte_schnell, self.punkte_mittel = punkte_schnell, punkte_mittel
         self.takt = 0.2                       # Abstand der Silbenkerne, lernt mit (schnell/langsam)
         self.kerne = []
         self.laute = []                       # (zeit, dB) lauter Rahmen, letzte 3 s
@@ -36,6 +36,7 @@ class Wechsel:
         self.los = False
         self.los_zeit = -10.0
         self.gehalten = False
+        self.bereit = False
 
     # ---------- Eingang je Rahmen ----------
     def kern(self, zeit):
@@ -54,6 +55,7 @@ class Wechsel:
             self.stille_seit = None
             self.bewertet = None
             self.gehalten = False
+            self.bereit = False
             return
         if not self.laute or self.laut_ende <= 0:
             return
@@ -108,23 +110,36 @@ class Wechsel:
                 "letzte_woerter": " ".join(woerter[-3:])}
 
     def _entscheiden(self, stille):
+        """Zwei Schritte wie im Gehirn: "bereit" aus dem Ton allein (Antwort bereitlegen, erste Wörter vorab
+        vertonen, noch nicht abspielen), "los" erst, wenn auch der Wortlaut nicht widerspricht. Der Wortlaut
+        kommt beim Rechner etwas später als der Ton; ohne ihn gab es im Versuch Fehlstarts an Satzgrenzen mitten
+        im Redebeitrag ("Hey du, ..."), weil der Ton allein dort genauso aussieht wie am Ende."""
         h = dict(self.bewertet)
         h.update(self._wort_hinweise())
         ausgeblieben = stille > 1.5 * self.takt + 0.03
         h["silbe_ausgeblieben"] = ausgeblieben
-        punkte = sum(bool(h[k]) for k in ("ton_zu", "gedehnt", "leiser", "satz_zu", "silbe_ausgeblieben"))
+        ton_punkte = sum(bool(h[k]) for k in ("ton_zu", "gedehnt", "leiser", "silbe_ausgeblieben"))
         halte = [k for k in ("ton_offen", "satz_offen", "aeh") if h.get(k)]
-        if halte:
-            punkte -= len(halte)
-            if not self.gehalten and ausgeblieben:
-                self.gehalten = True
-                self.melden({"art": "halten", "gruende": halte, "nach_pause_s": round(stille, 2)})
-        if (ausgeblieben and punkte >= self.punkte_schnell) or \
-                (stille >= 0.35 and punkte >= self.punkte_mittel) or \
-                (stille >= 0.7 and punkte >= 1 and not halte):
+        if halte and ausgeblieben and not self.gehalten:
+            self.gehalten = True
+            self.melden({"art": "halten", "gruende": halte, "nach_pause_s": round(stille, 2)})
+        if not self.bereit and ausgeblieben and ton_punkte >= 2 and not halte:
+            self.bereit = True
+            self.melden({"art": "bereit", "nach_pause_s": round(stille, 2), "grenzton": h["ton"],
+                         "hinweise": [k for k in ("ton_zu", "gedehnt", "leiser", "silbe_ausgeblieben") if h[k]]})
+        jetzt = False
+        if h["woerter_aktuell"] and h["satz_zu"] and not halte and ausgeblieben and ton_punkte >= 1:
+            jetzt = True                                         # Wortlaut zu, Ton passt
+        elif stille >= 1.0 and not halte and ton_punkte >= 1:
+            jetzt = True                                         # lange Pause ohne Haltehinweis
+        elif stille >= 2.0:
+            jetzt = True                                         # sehr lange Pause: er wartet auf mich
+        if jetzt:
+            punkte = ton_punkte + bool(h["satz_zu"]) + bool(h["punkt"])
             self.los = True
             self.los_zeit = self.laut_ende + stille
-            self.melden({"art": "los", "sicherheit": round(max(0.0, min(1.0, punkte / 5)), 2),
-                         "nach_pause_s": round(stille, 2), "takt_s": round(self.takt, 3),
-                         "hinweise": [k for k in ("ton_zu", "gedehnt", "leiser", "satz_zu", "silbe_ausgeblieben")
-                                      if h[k]], "grenzton": h["ton"]})
+            self.melden({"art": "los", "sicherheit": round(max(0.0, min(1.0, punkte / 6)), 2),
+                         "nach_pause_s": round(stille, 2), "takt_s": round(self.takt, 3), "grenzton": h["ton"],
+                         "woerter_aktuell": h["woerter_aktuell"], "letzte_woerter": h["letzte_woerter"],
+                         "hinweise": [k for k in ("ton_zu", "gedehnt", "leiser", "satz_zu", "punkt",
+                                                  "silbe_ausgeblieben") if h.get(k)]})

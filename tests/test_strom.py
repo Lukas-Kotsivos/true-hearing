@@ -51,5 +51,40 @@ class TestStrom(unittest.TestCase):
         self.assertIn("weiter", [x["art"] for x in m])
 
 
+class ScheinStrom:
+    """Fortlaufendes Schein-Wortfeld: hinkt 0,5 s hinterher, liefert die Wörter nach gehörter Zeit."""
+    verzoegerung_ms = 320
+
+    def __init__(self, melden):
+        self.melden, self.n, self.gehoert_bis = melden, 0, 0.0
+
+    def hinein(self, r):
+        self.n += len(r)
+        self.gehoert_bis = max(0.0, self.n / R - 0.5)
+        k = min(len(WOERTER), int(self.gehoert_bis / 1.9 * len(WOERTER) + 0.5))
+        self.melden({"text": " ".join(WOERTER[:k]) + ("." if k == len(WOERTER) else " "),
+                     "roh": " ".join(WOERTER[:k]) + ("." if k == len(WOERTER) else " "), "gehoert_bis_s": self.gehoert_bis})
+
+    def schluss(self):
+        pass
+
+
+class TestStromFortlaufend(unittest.TestCase):
+    def test_los_vor_ende_und_ende_mit_text(self):
+        m = []
+        s = HoerStrom(strom=ScheinStrom, melden=m.append)
+        y = np.concatenate([np.zeros(int(0.7 * R), np.float32), stimme(), np.zeros(R, np.float32)])
+        y = y + np.random.default_rng(2).standard_normal(len(y)).astype(np.float32) * 0.001
+        for i in range(0, len(y), 320):
+            s.hinein(y[i:i + 320])
+        arten = [x["art"] for x in m]
+        self.assertIn("los", arten)
+        self.assertIn("sinn_klar", arten)
+        ende = [x for x in m if x["art"] == "ende"]
+        self.assertTrue(ende and ende[0]["text"].startswith("ich hab heute"))
+        self.assertNotIn("ueberlastet", ende[0])
+        self.assertLess(arten.index("los"), arten.index("ende"))
+
+
 if __name__ == "__main__":
     unittest.main()

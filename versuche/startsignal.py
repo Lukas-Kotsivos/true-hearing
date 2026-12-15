@@ -70,12 +70,19 @@ if __name__ == "__main__":
     strom = "--strom" in sys.argv
     dateien = [a for a in sys.argv[1:] if not a.startswith("--")]
     luecken, fehl, ohne = [], 0, 0
+    bereit_l, bereit_fehl = [], 0
     for p in dateien:
         m, ende = lauf(p, strom=strom, echtzeit=strom)
         los = [e for e in m if e["art"] == "los"]
         vor = [e for e in los if e["_t"] < ende - 0.05]
         nach = [e for e in los if e["_t"] >= ende - 0.05]
         halten = [e for e in m if e["art"] == "halten"]
+        ber = [e for e in m if e["art"] == "bereit"]
+        ber_vor = [e for e in ber if e["_t"] < ende - 0.05]
+        ber_nach = [e for e in ber if e["_t"] >= ende - 0.05]
+        bereit_fehl += len(ber_vor)
+        if ber_nach:
+            bereit_l.append(ber_nach[0]["_t"] - ende)
         endem = [e for e in m if e["art"] == "ende"]
         fehl += len(vor)
         if nach:
@@ -91,7 +98,12 @@ if __name__ == "__main__":
               nach[0]["hinweise"] if nach else "",
               "| Fehlstarts", [(round(e["_t"], 2), e["hinweise"]) for e in vor],
               "| halten", len(halten),
+              "| bereit nach", f"{ber_nach[0]['_t'] - ende:.2f}s" if ber_nach else "-", "falsch", len(ber_vor),
+              "| Wörter beim los:", nach[0].get("letzte_woerter", "") if nach else "",
               "| ende nach", f"{endem[-1]['_t'] - ende:.2f}s" if endem else "-")
     if luecken:
         print(f"\nLücke Mittel {np.mean(luecken):.2f}s Median {np.median(luecken):.2f}s Max {max(luecken):.2f}s,"
               f" Fehlstarts {fehl} bei {len(dateien)} Dateien, ohne los {ohne}")
+    if bereit_l:
+        print(f"bereit: Mittel {np.mean(bereit_l):.2f}s Median {np.median(bereit_l):.2f}s, an Satzgrenzen mitten im"
+              f" Redebeitrag {bereit_fehl} (dort wird die Antwort nur bereitgelegt und wieder verworfen)")
