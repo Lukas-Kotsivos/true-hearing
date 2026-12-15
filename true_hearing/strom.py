@@ -545,7 +545,9 @@ class HoerStrom:
                 text = " ".join(self.hypo)
         rechen = self.uhr() - t0
         laut_n = max(1, len(self.pegel))
-        if len(ton) < self.rate * 1.0 and self.phrase_stimmhaft / laut_n < 0.25:
+        # 0,2 bis 1 s: kürzere stimmlose Stöße (Atem, Klicken, Wortsplitter) bleiben wie bisher, gemessen 15.12.:
+        # an 41 echten Phrasen waren nur zwei Stöße von 0,13 s stimmlos, kein längerer
+        if self.rate * 0.2 <= len(ton) < self.rate * 1.0 and self.phrase_stimmhaft / laut_n < 0.25:
             # Husten, Räuspern, Niesen: kurzer Stoß ohne Obertöne. Das Gehirn ordnet so etwas nicht der Sprache zu
             # (keine Wörter, kein Redeende, kein Stimmabdruck), nimmt es aber wahr
             self.melden({"art": "husten", "dauer_s": round(len(ton) / self.rate, 2),
