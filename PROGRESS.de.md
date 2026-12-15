@@ -1,10 +1,12 @@
 # Arbeitsliste
 
-[English](PROGRESS.md) · Stand: 15.12.2026
+[English](PROGRESS.md) · Stand: 16.12.2026
 
 ## Gerade in Arbeit
 
-- Wortfeld an Testseite und Testfeld anschließen (Dienst läuft, gemessen).
+- Selbstkorrekturen mit gesprochenen Sätzen messen; wer mit wem redet, in echten Gruppengesprächen.
+- Mehrere reden gleichzeitig: Überlappung zuordnen, eine bekannte Stimme gezielt herausziehen.
+- Animas eigene Sprechmelodie Silbe für Silbe formen (Tonhöhe, Lautstärke, Länge), zuerst als Hörproben.
 - Melodie-Gedächtnis: Takt und Grundschlag als eigene Stufe.
 - Sprechen und Hören gleichzeitig (wie beim Menschen: eigene Stimme erkennen, unterbrochen werden, zuhören beim Reden).
 - Einbau als Hörmodul in Animas Testfeld.
@@ -13,6 +15,10 @@
 
 | Datum | Problem | Lösung | Ergebnis | Status |
 |---|---|---|---|---|
+| 16.12.2026 | Husten zählte als Dazwischenreden oder Redeende | Kurze Phrasen fast ohne stimmhafte Rahmen werden als Husten gemeldet und verworfen | 0 von 43 Sprachphrasen verworfen | gelöst |
+| 15.12.2026 | Froh oder traurig: aus der Stimme nicht gehört | Gefühlsmodell (Dimensionen) auf dem Prozessor, einmal je Redebeitrag | Freude gegen Trauer AUC 0,82, gegen Ärger 0,67 (EmoDB) | gelöst |
+| 15.12.2026 | Wer spricht? | Stimmabdruck je Phrase, bekannte und unbekannte Stimmen; geprüft, ob eine eigene Durchschnittsstimme hilft (wie im Gehirn) | Gleichfehlerrate 4,1 %, mit eigener Durchschnittsstimme 5,9 %, daher nicht genutzt | gelöst |
+| 15.12.2026 | Wann darf Anima anfangen? Warten aufs Redeende kostet etwa 1 s | Startsignal aus mehreren Hinweisen: Tonfall, Dehnung, leiser werden, ausbleibende Silbe, Wortlaut | Median 0,55 s, höchstens 0,79 s; Mensch 0,2 bis 0,3 s | in Arbeit |
 | 15.12.2026 | Text erst 1 bis 4 s nach dem Satzende, kein Wort vorher | Fortlaufendes Hören nach Gehirn-Vorbild: fortlaufender Erkenner, Phrasen an Pausen, Ende aus Wortlaut und Tonfall, Nachprüfung danach | 0,46 s statt 2,3 s, 1,8 % Wortfehler, Wörter schon beim Sprechen | gelöst |
 | 15.12.2026 | Fortlaufendes Hören im ganzen Hörweg: Wörter wurden an Phrasengrenzen zerschnitten; mit 6 Fäden fiel der Erkenner 3,8 s zurück, während ein anderes Programm zwei Kerne belegte | Ein durchgehender Erkenner je Sitzung, letztes Wort wird abgewartet, 3 Fäden; die langsamere Nachprüfung ersetzt den schnellen Text, sobald alle Phrasen eines Redebeitrags bestätigt sind | 6 von 6 Aufnahmen vollständig, Ende des Redebeitrags 0,8 bis 1,0 s nach dem Sprechende gemeldet, etwa 1,1 Rechenkerne | gelöst |
 | 15.12.2026 | Fortlaufendes Hören belegt etwa 3 Rechenkerne | noch offen: weniger Fäden, kleinere Zahlenformate | | offen |

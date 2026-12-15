@@ -96,3 +96,36 @@ Deutsch kurz: Ton allein 0,3 s, aber Fehlstarts an Satzgrenzen; mit Wortlaut 0,5
 - Die eigene Norm aus wenigen Stimmen verschlechtert die Erkennung.
 - Das Stimmabdruck-Modell hat seinen Stimmraum schon an über 7.000 Stimmen gelernt. Die Durchschnittsstimme steckt also schon in ihm, so wie ein Mensch seine Norm aus allen je gehörten Stimmen bildet.
 - Gefühlvoll gesprochene Sätze liegen viel tiefer als ruhige: im Median 0,58 statt etwa 0,75. Darum gilt jetzt ab 0,45 eine Vermutung, ab 0,68 eine sichere Zuordnung, und die Wahrscheinlichkeit mit Vorwissen entscheidet knappe Fälle.
+
+## 8. Tone of voice: pleasant or unpleasant? / Gefühl im Tonfall (`valenz_pruefen.py`, module `true_hearing/gefuehlston.py`, 15.12.2026)
+
+**Question:** Can the hearing tell a joyful voice from a sad or angry one, from sound alone, without the words?
+
+**Setup:**
+- Model: audEERING wav2vec2 (dimensional emotion, trained on MSP-Podcast, CC BY-NC-SA 4.0), on the CPU, once after each turn.
+- Data: EmoDB (TU Berlin), 535 German utterances by 10 actors in 7 emotions (joy n = 71, sadness n = 62, anger n = 127). Acted speech, so emotions are clearer than in everyday talk.
+- Measure: probability that a joyful utterance receives a higher valence value than an utterance of the other emotion (AUC, 0.5 = chance, 1 = always right).
+
+| Pair | AUC |
+|---|---|
+| joy vs sadness | 0.82 |
+| joy vs anger | 0.67 |
+
+Compute time: about 0.3 s per utterance on the CPU (median).
+
+**Reading:** Joy and sadness are separated well. Joy and anger are harder, because both are loud and aroused; humans also need the words here (Banse and Scherer 1996). The value is used as a hint, not as a judgement. Not yet measured on spontaneous speech.
+
+Deutsch kurz: Freude gegen Trauer 0,82, gegen Ärger 0,67 (EmoDB, gespielte Gefühle), etwa 0,3 s auf dem Prozessor. Nur ein Hinweis, kein Urteil.
+
+## 9. Coughing and throat clearing are not speech / Husten ist keine Sprache (module `true_hearing/strom.py`, 16.12.2026)
+
+**Problem:** In a live test with a hoarse, coughing speaker, a cough counted as an interruption or as the end of a turn.
+
+**Rule:** A phrase of 0.2 to 1 s in which less than a quarter of the loud frames are voiced (flat spectrum, no harmonics) is reported as `husten` and dropped: no words, no turn end, no interruption, no voice print. "He keeps talking" is only reported once voiced sound follows.
+
+**Check:** 43 speech phrases from the recordings used above were sent through the rule before it went live: 0 were dropped as coughing. A first version without the 0.2 s minimum dropped 2 unvoiced bursts of 0.13 s inside speech; the minimum was set after that. Not yet measured: how many real coughs are caught (needs recordings of real coughing).
+
+## 10. Built, measurement pending / Gebaut, Messung offen
+
+- Self-repair ("am Montag, äh, Dienstag"): disfluency detector from sound and words, literal and cleaned text, no start signal while a repair is open (`reparatur.py`, unit tests). A measurement with spoken sentences containing slips is being prepared.
+- Who is talking to whom (`adressat.py`), own voice by efference copy (the speaking side sends what it plays), adaptation to a speaker (`anpassung.py`): unit tests and first scripted conversations with Anima's test bed; not yet measured in real group conversations.

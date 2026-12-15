@@ -56,6 +56,18 @@ See [versuche/ERGEBNISSE.md](versuche/ERGEBNISSE.md) for all numbers and the scr
 - Word field (Cohere Transcribe 2.0 on CPU): small version 0.25 to 0.8 s, large version 1.1 to 3.8 s for 4 to 7 s of German speech, same text in both.
 - About 0.25 to 0.35 s of CPU time per second of audio for the whole pathway (one core).
 
+**Conversation, first results (15 and 16 December 2026).** Measured so far only with recordings (synthetic voices) and a speech database, not yet in real conversation. Details and scripts in [versuche/ERGEBNISSE.md](versuche/ERGEBNISSE.md), sections 6 to 10.
+
+| What | Result | Data |
+|---|---|---|
+| Start signal "my turn" from intonation and words | median 0.55 s after the speaker stops, max 0.79 s; no false start after a comma, 9 after complete sentences inside a turn | 15 recordings, 3 voices, fast, slow, thinking pauses, telephone, noise |
+| Start signal from intonation only | median 0.29 s, but cannot tell a sentence boundary from the end of the turn | same |
+| Who is speaking (voice print) | equal error rate 4.1 %; an own "average voice" as reference made it worse (5.9 %) | EmoDB, 10 speakers, 535 utterances |
+| Joyful or sad / angry voice | AUC 0.82 (joy vs sadness), 0.67 (joy vs anger), 0.3 s on the CPU | EmoDB, acted |
+| Coughing is not speech | 0 of 43 speech phrases dropped as coughing | recordings above |
+
+In progress, not yet measured: self-repairs ("Monday, uh, Tuesday"), who is talking to whom, own voice by efference copy, listening while Anima speaks. Humans need about 0.2 to 0.3 s for the start; the remaining gap comes from the delay of the word recogniser.
+
 ## Use
 
 ```bash

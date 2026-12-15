@@ -56,6 +56,18 @@ Alle Zahlen und die Skripte, die sie erzeugt haben, stehen in [versuche/ERGEBNIS
 - Wortfeld (Cohere Transcribe 2.0 auf dem Prozessor): kleine Fassung 0,25 bis 0,8 s, große Fassung 1,1 bis 3,8 s für 4 bis 7 s deutsche Sprache, bei beiden derselbe Text.
 - Etwa 0,25 bis 0,35 s Rechenzeit je Sekunde Ton für den ganzen Hörweg (ein Kern).
 
+**Gespräch, erste Ergebnisse (15. und 16. Dezember 2026).** Bisher nur mit Aufnahmen (künstlich erzeugte Stimmen) und einer Sprachdatenbank gemessen, noch nicht im echten Gespräch. Einzelheiten und Skripte in [versuche/ERGEBNISSE.md](versuche/ERGEBNISSE.md), Abschnitte 6 bis 10.
+
+| Was | Ergebnis | Daten |
+|---|---|---|
+| Startsignal "ich bin dran" aus Tonfall und Wortlaut | Median 0,55 s nach dem Sprechende, höchstens 0,79 s; kein Fehlstart nach Komma, 9 nach ganzen Sätzen mitten im Redebeitrag | 15 Aufnahmen, 3 Stimmen, schnell, langsam, Denkpausen, Telefon, Rauschen |
+| Startsignal nur aus dem Tonfall | Median 0,29 s, trennt aber Satzgrenze und Redeende nicht | dieselben |
+| Wer spricht (Stimmabdruck) | Gleichfehlerrate 4,1 %; eine eigene "Durchschnittsstimme" als Bezug machte es schlechter (5,9 %) | EmoDB, 10 Sprecher, 535 Sätze |
+| Frohe oder traurige / ärgerliche Stimme | AUC 0,82 (Freude gegen Trauer), 0,67 (Freude gegen Ärger), 0,3 s auf dem Prozessor | EmoDB, gespielt |
+| Husten ist keine Sprache | 0 von 43 Sprachphrasen als Husten verworfen | Aufnahmen wie oben |
+
+In Arbeit, noch nicht gemessen: Selbstkorrekturen ("Montag, äh, Dienstag"), wer mit wem redet, eigene Stimme per Efferenzkopie, Zuhören während Anima spricht. Der Mensch braucht für den Start etwa 0,2 bis 0,3 s; die Rest-Lücke kommt von der Verzögerung der Worterkennung.
+
 ## Nutzung
 
 ```bash
