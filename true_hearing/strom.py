@@ -147,6 +147,8 @@ class HoerStrom:
         self.partner = None                         # mit wem sie zuletzt gesprochen hat
         self.beitrag_beginn = None                  # wann der laufende Redebeitrag anfing
         self.beitrag_pegel = {}                     # beitrag -> Lautstärken seiner Phrasen
+        self.eigen_beitraege = set()                # Redebeiträge, die ihr eigenes Echo waren
+        self.neu_im_beitrag = {}                    # beitrag -> Stimmen, die dort zum ersten Mal auftauchten
         self.letzte_enden = []                      # [(zeit, sprecher, text, stufe)] der letzten Redebeiträge
         self.beitrag_zahl = 0                       # laufende Nummer des Redebeitrags (steigt mit jedem "ende")
         self.sprecher_je_beitrag = {}               # beitrag -> (name, aehnlichkeit, sicher), beste Phrase
@@ -618,7 +620,9 @@ class HoerStrom:
         if not sicher:
             return
         from .adressat import SELBST
-        if name != SELBST:
+        if name != SELBST and b not in self.eigen_beitraege:
+            if name not in self.stimmen_zeit:
+                self.neu_im_beitrag.setdefault(b, set()).add(name)  # zählt erst sicher, wenn es nicht ihr Echo war
             self.stimmen_zeit[name] = self.zeit_s
         self.sprecher = name
         if not self.anpassung_fest and self.anpassung_ordner and not name.startswith("unbekannt_"):
@@ -788,6 +792,9 @@ class HoerStrom:
                 # Efferenzkopie passt: das war sie selbst (Echo-Rest), nicht er
                 self.melden({"art": "eigen", "text": self.letztes_ende, "anteil": round(anteil, 2)})
                 self.ende_eigen = True
+                self.eigen_beitraege = (self.eigen_beitraege | {b}) if len(self.eigen_beitraege) < 50 else {b}
+                for n in self.neu_im_beitrag.pop(b, set()):
+                    self.stimmen_zeit.pop(n, None)               # ihr Echo ist keine weitere Person im Raum
                 self.phrasen, self.geprueft, self.beitrag_ton = [], set(), []
                 self.beitrag_zahl += 1
                 self.beitrag_beginn = None
