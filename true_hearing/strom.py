@@ -228,6 +228,8 @@ class HoerStrom:
         """Anima spricht (an) oder hat aufgehört. Wie beim Menschen bleibt das Ohr dabei offen: redet der andere
         dazwischen, hört man innerhalb von 1 bis 3 Silben auf (Schegloff 2000); kurzes "mhm" ist nur Rückmeldung
         (Ward und Tsukahara 2000). Die eigene Stimme rechnet der Browser heraus (Echo-Unterdrückung)."""
+        if not an and self.selbst and not self.dazwischen_gemeldet and not self.spricht:
+            self.phrasen, self.geprueft, self.letzte_phrase_ende = [], set(), None   # Rückmeldungen verwerfen
         self.selbst = bool(an)
         self.ueber_seit, self.ueber_laut, self.ueber_still = None, 0.0, 0.0
         self.dazwischen_gemeldet = False
@@ -409,6 +411,8 @@ class HoerStrom:
         """Ende des Redebeitrags: Wortlaut zu Ende (links) und Grenzton (rechts) zusammen."""
         if not self.letzte_phrase_ende or self.ende_gemeldet:
             return
+        if self.selbst and not self.dazwischen_gemeldet:
+            return                                               # nur "mhm" während sie spricht: kein neuer Redebeitrag
         hinterher = self.ws is not None and \
             self._ws_bis() < self.laut_ende_s + self.ws.verzoegerung_ms / 1000 + 0.2
         if hinterher and self.stille_s < 1.5:
