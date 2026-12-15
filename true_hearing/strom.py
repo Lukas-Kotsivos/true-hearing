@@ -84,6 +84,7 @@ class HoerStrom:
         self.erkannt = 0                            # so viele Wörter der Phrase sind fest
         self.besetzt = False
         self.phrasen = []                           # fertige Phrasen-Texte des Redebeitrags
+        self.geprueft = set()                       # davon schon genau nachgeprüft
         self.ende_gemeldet = False
         self.ende_zeit = -10.0
         self.letztes_ende = ""
@@ -284,24 +285,33 @@ class HoerStrom:
                      "fertig_nach_pause_s": round(self.stille_s + rechen, 3)})
         if self.genau is not None:
             if self.hintergrund:
-                threading.Thread(target=self._nachpruefen, args=(nr, ton, text), daemon=True).start()
+                threading.Thread(target=self._nachpruefen, args=(nr, ton, text, self.phrasen, self.geprueft), daemon=True).start()
             else:
-                self._nachpruefen(nr, ton, text)
+                self._nachpruefen(nr, ton, text, self.phrasen, self.geprueft)
         self.phrase = np.zeros(0, np.float32)
         self.pegel, self.hypo_alt, self.hypo, self.erkannt = [], [], [], 0
         self.laut_bis, self.hypo_bis, self.hypo_text = 0, -1, ""
         self._ende_pruefen()
 
-    def _nachpruefen(self, nr, ton, schnell_text):
+    def _nachpruefen(self, nr, ton, schnell_text, liste, geprueft):
+        """Langsamere, genauere Erkennung der fertigen Phrase (wie die spätere Neudeutung im Gehirn).
+        Sind alle Phrasen eines schon abgegebenen Redebeitrags geprüft, ersetzt der geprüfte Text den schnellen."""
         t0 = self.uhr()
         try:
-            text = self.genau(ton, self.rate) or ""
+            text = (self.genau(ton, self.rate) or "").strip()
         except Exception:
             return
-        if nr < len(self.phrasen) and text and text != schnell_text:
-            self.phrasen[nr] = text
+        if not text or nr >= len(liste):
+            return
+        if text != schnell_text:
             self.melden({"art": "nachgeprueft", "nr": nr, "vorher": schnell_text, "text": text,
                          "rechen_s": round(self.uhr() - t0, 3)})
+        liste[nr] = text
+        geprueft.add(nr)
+        if liste is not self.phrasen and len(geprueft) == len(liste):
+            neu = " ".join(liste).strip()
+            if neu and neu != self.letztes_ende and _woerter(neu) != _woerter(self.letztes_ende):
+                self.melden({"art": "ende_ergaenzt", "text": neu, "nachgeprueft": True})
 
     def _grenzton(self, ton):
         """Rechte Hälfte: Tonhöhe der letzten 0,6 s, Ende fallend, steigend oder schwebend."""
@@ -341,7 +351,7 @@ class HoerStrom:
             self.letztes_ende = self.ws_text if self.ws is not None else " ".join(self.phrasen).strip()
             self.melden({"art": "ende", "text": self.letztes_ende, "sicher": sicher,
                          "satz_zu": satz_zu, "grenzton": ton, "nach_pause_s": round(self.stille_s, 2)})
-            self.phrasen = []
+            self.phrasen, self.geprueft = [], set()
         elif sicher and self.stille_s < 0.02:
             self.melden({"art": "ende_erwartet", "text": " ".join(self.phrasen).strip()})
 
