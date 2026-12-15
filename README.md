@@ -38,7 +38,15 @@ Words are the one part that cannot be rebuilt one to one: humans learn sounds an
 
 ## Measurements
 
-See [versuche/ERGEBNISSE.md](versuche/ERGEBNISSE.md). In short:
+See [versuche/ERGEBNISSE.md](versuche/ERGEBNISSE.md) for all numbers and the scripts that produced them. In short:
+
+<p align="center"><img src="bilder/text-after-speech-end.png" alt="Time until the full text is available after the speaker stops" width="100%"></p>
+
+*Figure 1.* Each dot is one recording, the black bar is the mean. Recordings were played in real time in 20 ms pieces on the CPU of a home PC while other programs ran: 3 voices (synthetic) speaking the same German sentences, plus variants (fast x1.35, slow x0.75, two thinking pauses of 0.7 s, noise at 10 dB, quiet telephone band). The earlier way was measured on 7 of the 10 recordings. Word errors: 0 % (before), 1.8 % (continuous), 4.2 % (syllable-rhythm variant, which invents words in noise and is therefore not used). Scripts: `versuche/live_vergleich.py`, `versuche/sofort_verstehen.py`.
+
+<p align="center"><img src="bilder/melody-memory.png" alt="Song recognition by number of notes heard" width="100%"></p>
+
+*Figure 2.* Melody memory with 8 public-domain songs. Each point: share of trials, with a 95 % confidence interval (Wilson). Note sequences: n = 120 queries per point, as pitch steps and durations. Hummed: n = 32 queries per point, synthesised and sent through the whole hearing pathway. False alarms: random melodies of the same length that are reported as a known song. The rule "below 6 notes only a guess" was set after this test, based on the false alarms at 5 notes. Script: `versuche/summen_erkennen.py`.
 
 - A 25 ms window detects 10 ms gaps (100 %) but only 25 % of one-semitone steps; a 256 ms window detects quarter tones (100 %) but no gap below 80 ms.
 - Smearing the temporal modulation below 2 Hz leaves 0 % of the words for a speech recogniser while 98 % of melody notes stay correct.

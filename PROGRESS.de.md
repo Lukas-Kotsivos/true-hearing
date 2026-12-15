@@ -14,6 +14,7 @@
 | Datum | Problem | Lösung | Ergebnis | Status |
 |---|---|---|---|---|
 | 15.12.2026 | Text erst 1 bis 4 s nach dem Satzende, kein Wort vorher | Fortlaufendes Hören nach Gehirn-Vorbild: fortlaufender Erkenner, Phrasen an Pausen, Ende aus Wortlaut und Tonfall, Nachprüfung danach | 0,46 s statt 2,3 s, 1,8 % Wortfehler, Wörter schon beim Sprechen | gelöst |
+| 15.12.2026 | Fortlaufendes Hören im ganzen Hörweg: Wörter wurden an Phrasengrenzen zerschnitten; mit 6 Fäden fiel der Erkenner 3,8 s zurück, während ein anderes Programm zwei Kerne belegte | Ein durchgehender Erkenner je Sitzung, letztes Wort wird abgewartet, 3 Fäden; die langsamere Nachprüfung ersetzt den schnellen Text, sobald alle Phrasen eines Redebeitrags bestätigt sind | 6 von 6 Aufnahmen vollständig, Ende des Redebeitrags 0,8 bis 1,0 s nach dem Sprechende gemeldet, etwa 1,1 Rechenkerne | gelöst |
 | 15.12.2026 | Fortlaufendes Hören belegt etwa 3 Rechenkerne | noch offen: weniger Fäden, kleinere Zahlenformate | | offen |
 | 15.12.2026 | Linke und rechte Hälfte arbeiteten getrennt | Zusammenführung nach dem Balken: Satzart aus Wörtern und Tonfall, gesprochen/gesungen/gesummt, Lied aus Melodie und Worten | "Du kommst morgen" mit steigendem Ende wird zur Frage | gelöst |
 | 15.12.2026 | Gesummtes Lied erkennen wie ein Mensch | Melodie-Gedächtnis: Tonschritte + Rhythmus, örtlicher Abgleich, Text aus dem Wortfeld fließt mit ein | 8 Töne: 97 % erkannt, 3 % Fehlalarme; unter 6 Tönen nur Vermutung | gelöst |

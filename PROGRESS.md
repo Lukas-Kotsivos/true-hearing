@@ -14,6 +14,7 @@
 | Date | Problem | Solution | Result | Status |
 |---|---|---|---|---|
 | 2026-12-15 | Text only 1 to 4 s after the end of the sentence, no word before | Continuous listening after the brain: streaming recogniser, phrases at pauses, turn end from words and intonation, re-check afterwards | 0.46 s instead of 2.3 s, 1.8 % word errors, words shown while speaking | solved |
+| 2026-12-15 | Continuous listening inside the full pathway: words were cut at phrase boundaries; with 6 threads the recogniser fell 3.8 s behind while another program used two cores | One continuous recogniser per session, last word awaited, 3 threads; the slower re-check replaces the fast text once all phrases of a turn are confirmed | 6 of 6 recordings complete, end of turn reported 0.8 to 1.0 s after the speaker stops, about 1.1 CPU cores | solved |
 | 2026-12-15 | Continuous listening uses about 3 CPU cores | open: fewer threads, smaller number formats | | open |
 | 2026-12-15 | Left and right hemisphere worked separately | Combination after the corpus callosum: sentence type from words and intonation, spoken/sung/hummed, song from melody and words | "Du kommst morgen" with rising end becomes a question | solved |
 | 2026-12-15 | Recognise a hummed song like a human | Melody memory: pitch steps + rhythm, local alignment, words from the word field combined | 8 notes: 97 % recognised, 3 % false alarms; below 6 notes only a guess | solved |

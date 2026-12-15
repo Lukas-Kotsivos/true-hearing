@@ -38,7 +38,15 @@ Nur die Wörter lassen sich nicht 1:1 nachbauen: Menschen lernen Laute und Wört
 
 ## Messwerte
 
-Siehe [versuche/ERGEBNISSE.md](versuche/ERGEBNISSE.md). Kurz:
+Alle Zahlen und die Skripte, die sie erzeugt haben, stehen in [versuche/ERGEBNISSE.md](versuche/ERGEBNISSE.md). Kurz:
+
+<p align="center"><img src="bilder/text-after-speech-end.de.png" alt="Zeit, bis der ganze Text nach dem Sprechende da ist" width="100%"></p>
+
+*Abbildung 1.* Jeder Punkt ist eine Aufnahme, der schwarze Strich der Mittelwert. Die Aufnahmen liefen in Echtzeit in 20-ms-Stücken auf dem Prozessor eines Heim-PCs, während andere Programme liefen: 3 Stimmen (künstlich erzeugt) mit denselben deutschen Sätzen, dazu Varianten (schnell x1,35, langsam x0,75, zwei Denkpausen von 0,7 s, Rauschen 10 dB, leiser Telefonklang). Der bisherige Weg wurde an 7 der 10 Aufnahmen gemessen. Wortfehler: 0 % (bisher), 1,8 % (fortlaufend), 4,2 % (Variante Silbentakt, die bei Rauschen Wörter erfindet und deshalb nicht genutzt wird). Skripte: `versuche/live_vergleich.py`, `versuche/sofort_verstehen.py`.
+
+<p align="center"><img src="bilder/melody-memory.de.png" alt="Lied-Erkennung nach Anzahl gehörter Töne" width="100%"></p>
+
+*Abbildung 2.* Melodie-Gedächtnis mit 8 gemeinfreien Liedern. Jeder Punkt: Anteil der Versuche mit 95-%-Vertrauensbereich (Wilson). Tonfolgen: n = 120 Anfragen je Punkt, als Tonschritte und Dauern. Gesummt: n = 32 Anfragen je Punkt, künstlich erzeugt und durch den ganzen Hörweg geschickt. Fehlalarm: gleich lange Zufallsmelodien, die als bekanntes Lied gemeldet werden. Die Regel „unter 6 Tönen nur eine Vermutung“ wurde nach diesem Test festgelegt, wegen der Fehlalarme bei 5 Tönen. Skript: `versuche/summen_erkennen.py`.
 
 - Ein 25-ms-Fenster erkennt 10-ms-Lücken (100 %), aber nur 25 % der Halbtonschritte; ein 256-ms-Fenster erkennt Vierteltöne (100 %), aber keine Lücke unter 80 ms.
 - Wird der Zeitverlauf unter 2 Hz verschmiert, versteht eine Spracherkennung 0 % der Wörter, während 98 % der Melodie-Noten richtig bleiben.
