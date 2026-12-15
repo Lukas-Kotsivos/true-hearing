@@ -44,3 +44,16 @@ Note: under strong spectral smearing a human still understands words (Shannon et
 | 10 | 88 % | 98 % | 1 % | | |
 
 Consequence: a song counts as recognised from 6 notes on; before that only a guess (as in humans, who need a few notes).
+
+## 5. Understanding while speaking / Verstehen beim Sprechen (`sofort_verstehen.py`, `live_vergleich.py`)
+
+Recordings played in real time (20 ms pieces) on the CPU of a home PC while other programs ran. 10 recordings: 3 voices, normal, fast (x1.35), slow (x0.75), thinking pauses (2 x 0.7 s), noise at 10 dB, quiet telephone band.
+
+| Way | text complete after speaker stops (mean / max) | words shown before the end | word errors | CPU cores busy |
+|---|---|---|---|---|
+| whole sentence at the end, Cohere Transcribe 2.0 (before) | 2.29 s / 4.11 s (7 recordings) | 0 % | 0 % | |
+| syllable rhythm: small sentence recogniser at every syllable nucleus | 0.07 s / 0.43 s | 83 to 100 % | 4.2 % (invents words in noise) | 2.4 |
+| continuous recogniser, Nemotron 3.5 ASR streaming, 0.32 s look-ahead | 0.46 s / 0.68 s | 70 to 100 % | 1.8 % | 3.1 |
+| continuous recogniser, 0.56 s look-ahead | 0.68 s / 1.19 s (7 recordings) | 70 to 85 % | 1.4 % | |
+
+Human reference: words are recognised about 200 to 300 ms after onset, often before they end; the gap between turns is about 200 ms (Gwilliams 2022, Levinson and Torreira 2015).

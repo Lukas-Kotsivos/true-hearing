@@ -30,6 +30,7 @@ Beide Seiten bekommen dasselbe Signal. Die Aufteilung ist eine Vorliebe in der V
 | Wortfeld | Wörter | externer Spracherkennungsdienst (OpenAI-kompatibel); das eine Ersatzteil | Ersatz |
 | Rechte Rinde | Tonhöhe, Satzmelodie, Melodie, Klangfarbe | Tonhöhe über lange Fenster, Satzmelodie, Noten und Intervalle, Klangfarben-Vektor | nah |
 | Beide Hälften zusammen | Sinn aus WAS und WIE | Wörter (links) und Tonfall oder Melodie (rechts) nach dem Balken zusammengeführt: eine Frage ohne Fragewort wird am steigenden Ende erkannt, gesprochen, gesungen oder gesummt an gehaltenen Tönen unterschieden, ein Lied aus Melodie und gesungenen Wörtern erkannt | Funktion |
+| Fortlaufendes Hören | verstehen, während jemand spricht | `strom.py`: ein fortlaufender Erkenner (Nemotron 3.5 ASR Streaming, Deutsch) hört jeden Laut einmal mit und gibt Wörter weiter, sobald sie da sind; Phrasen schließen an Pausen, das Ende eines Redebeitrags wird aus Wortlaut (links) und Tonhöhenverlauf am Schluss (rechts) vorhergesagt; eine langsamere Erkennung prüft jede Phrase danach; redet er doch weiter, kommt eine Meldung | Funktion |
 | Melodie-Gedächtnis | erkennt ein gesummtes oder gesungenes Lied nach wenigen Tönen | Lieder als Tonschritte und Längenverhältnisse gespeichert (unabhängig von Tonart und Tempo), örtlicher Abgleich, Erwartung der nächsten Schritte; gesungene Wörter aus dem Wortfeld fließen mit ein | Funktion |
 | Balken | Austausch fertiger Ergebnisse | `balken`-Werte von -1 bis 1 (Frage-Ton, Lebhaftigkeit, Tempo, Erregung, Schreck; langsam: Lautstärke, Aufmerksamkeit) | Funktion |
 
@@ -43,6 +44,7 @@ Siehe [versuche/ERGEBNISSE.md](versuche/ERGEBNISSE.md). Kurz:
 - Wird der Zeitverlauf unter 2 Hz verschmiert, versteht eine Spracherkennung 0 % der Wörter, während 98 % der Melodie-Noten richtig bleiben.
 - Der Theta-Schwinger rastet auf Silbentakte von 4,5 bis 7,5 Hz ein. Silbenzählung an 9 deutschen Proben: 7 % mittlere Abweichung.
 - Melodie-Gedächtnis, 8 gemeinfreie Lieder, durch den ganzen Hörweg gesummt mit zufälliger Tonart, Tempo und leicht schiefen Tönen: nach 6 Tönen 75 % erkannt (97 % auf Platz 1), nach 8 Tönen 97 % (100 %). Fehlalarme bei Zufallsmelodien: 13 % bei 6 Tönen, 3 % bei 8 Tönen; unter 6 Tönen gibt es nur eine Vermutung.
+- Fortlaufendes Hören in Echtzeit auf dem Prozessor (10 Aufnahmen: normal, schnell, langsam, Denkpausen, Rauschen 10 dB, leise mit Telefonklang): Text 0,46 s nach dem Sprechende vollständig (höchstens 0,68 s), 70 bis 100 % der Wörter stehen schon während des Sprechens da, 1,8 % Wortfehler. Vorher (ganzer Satz am Ende, große Erkennung): im Mittel 2,3 s, bis 4,1 s, vorher kein Wort.
 - Wortfeld (Cohere Transcribe 2.0 auf dem Prozessor): kleine Fassung 0,25 bis 0,8 s, große Fassung 1,1 bis 3,8 s für 4 bis 7 s deutsche Sprache, bei beiden derselbe Text.
 - Etwa 0,25 bis 0,35 s Rechenzeit je Sekunde Ton für den ganzen Hörweg (ein Kern).
 
@@ -52,6 +54,8 @@ Siehe [versuche/ERGEBNISSE.md](versuche/ERGEBNISSE.md). Kurz:
 python3 -m unittest discover -s tests -v      # Prüfungen mit künstlichen Tönen
 python3 -m true_hearing.dienst                # Testseite unter http://127.0.0.1:8794
 ```
+
+Auf der Testseite zeigt "Live hören" die Wörter schon beim Sprechen und wann das Ende des Redebeitrags erkannt wurde.
 
 Auf der Testseite lässt sich eine Aufnahme mit mindestens vier Tönen als neues Lied merken; eigene Lieder liegen in `daten/lieder.json`.
 

@@ -10,7 +10,8 @@ if [ -x "$VENV/bin/python" ] && ! curl -s -m 1 "http://127.0.0.1:$WPORT/health" 
   echo $! > laufzeit/wortfeld.pid
 fi
 if ! curl -s -m 1 "http://127.0.0.1:$PORT/stand" >/dev/null; then
-  TRUE_HEARING_PORT=$PORT TRUE_HEARING_WORTFELD_URL="http://127.0.0.1:$WPORT" nohup nice -n 5 setsid python3 -m true_hearing.dienst > laufzeit/dienst.log 2>&1 &
+  PY=python3; [ -x "$VENV/bin/python" ] && PY="$VENV/bin/python"     # mit Venv: fortlaufendes Hören (Live) möglich
+  OMP_WAIT_POLICY=PASSIVE HF_HUB_OFFLINE=1 TRUE_HEARING_PORT=$PORT TRUE_HEARING_WORTFELD_URL="http://127.0.0.1:$WPORT" nohup nice -n 5 setsid "$PY" -m true_hearing.dienst > laufzeit/dienst.log 2>&1 &
   echo $! > laufzeit/dienst.pid
   for i in $(seq 20); do curl -s -m 1 "http://127.0.0.1:$PORT/stand" >/dev/null && break; sleep 0.5; done
 fi

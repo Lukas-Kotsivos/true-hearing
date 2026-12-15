@@ -4,8 +4,11 @@
   GET  /stand       läuft der Dienst, ist das Wortfeld erreichbar
   POST /lernen?name=..&text=..   letzte Aufnahme als Lied merken (Melodie-Gedächtnis)
   GET  /lieder      bekannte Lieder
+  POST /live/start             fortlaufendes Hören beginnen -> {"id": ..}
+  POST /live/<id>              Ton-Stück (16 kHz, 16 bit, mono, roh) -> neue Meldungen (Wörter, Phrasen, Ende)
+  POST /live/<id>/ende         Schluss: restliche Meldungen + Auswertung beider Hälften der ganzen Aufnahme
 Start: python3 -m true_hearing.dienst   (Port über TRUE_HEARING_PORT)"""
-import json, os, subprocess, threading
+import json, os, subprocess, threading, time, uuid
 from urllib.parse import parse_qs, urlparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -22,6 +25,54 @@ DATEN = os.environ.get("TRUE_HEARING_DATEN", os.path.join(os.path.dirname(os.pat
 MUSIK = Melodiegedaechtnis(pfad=os.path.join(DATEN, "lieder.json"))
 HW = Hoerweg(wortfeld=lambda a, r: WORTFELD(a, r) if WORTFELD.erreichbar() else None, musikgedaechtnis=MUSIK)
 LETZTE = {"form": None, "text": None}
+LIVE = {}                       # id -> {"strom", "meldungen", "ton", "start"}
+
+
+def live_wortfeld():
+    """Fortlaufendes Wortfeld, wenn auf diesem Rechner eingerichtet (Wortfeld-Venv), sonst None."""
+    try:
+        from .wortfeld_strom import WortStrom, laden
+        laden()
+        return lambda melden: WortStrom(melden=melden, vorausschau=int(os.environ.get("TRUE_HEARING_VORAUSSCHAU", "3")))
+    except Exception as ex:
+        print("fortlaufendes Wortfeld nicht verfügbar:", repr(ex), flush=True)
+        return None
+
+
+STROM_FABRIK = None
+STROM_SPERRE = threading.Lock()
+
+
+def live_start():
+    global STROM_FABRIK
+    from .strom import HoerStrom
+    with STROM_SPERRE:
+        if STROM_FABRIK is None:
+            STROM_FABRIK = live_wortfeld() or False
+    kennung = uuid.uuid4().hex[:12]
+    meldungen, t0 = [], time.monotonic()
+
+    def melden(m):
+        m = dict(m)
+        m["t"] = round(time.monotonic() - t0, 3)
+        meldungen.append(m)
+    genau = (lambda a, r: WORTFELD(a, r)) if WORTFELD.erreichbar() else None
+    if STROM_FABRIK:
+        strom = HoerStrom(strom=STROM_FABRIK, genau=genau, melden=melden)
+    elif WORTFELD.erreichbar():
+        strom = HoerStrom(schnell=lambda a, r: WORTFELD(a, r), melden=melden)
+    else:
+        return None
+    for k in [k for k, v in LIVE.items() if time.monotonic() - v["start"] > 1800]:
+        LIVE.pop(k, None)
+    LIVE[kennung] = {"strom": strom, "meldungen": meldungen, "gelesen": 0, "ton": [], "start": t0}
+    return kennung
+
+
+def live_neu(e):
+    neu = e["meldungen"][e["gelesen"]:]
+    e["gelesen"] += len(neu)
+    return neu
 SPERRE = threading.Lock()
 
 
@@ -69,6 +120,37 @@ class Anfrage(BaseHTTPRequestHandler):
 
     def do_POST(self):
         url = urlparse(self.path)
+        if url.path == "/live/start":
+            k = live_start()
+            if not k:
+                return self._senden(503, {"fehler": "Kein Wortfeld erreichbar (Spracherkennung läuft nicht)."})
+            return self._senden(200, {"id": k, "fortlaufend": bool(STROM_FABRIK)})
+        if url.path.startswith("/live/"):
+            teile = url.path.split("/")
+            e = LIVE.get(teile[2]) if len(teile) > 2 else None
+            if not e:
+                return self._senden(404, {"fehler": "unbekannte Sitzung"})
+            n = int(self.headers.get("Content-Length", 0))
+            if n:
+                x = np.frombuffer(self.rfile.read(n), dtype=np.int16).astype(np.float32) / 32768.0
+                e["ton"].append(x)
+                e["strom"].hinein(x)
+            if len(teile) > 3 and teile[3] == "ende":
+                e["strom"].schluss()
+                time.sleep(0.3)
+                ton = np.concatenate(e["ton"]) if e["ton"] else np.zeros(0, np.float32)
+                text = " ".join([m["text"] for m in e["meldungen"] if m["art"] == "ende"]
+                                + list(e["strom"].phrasen)).strip() or None
+                auswertung = None
+                if ton.size >= 1600:
+                    with SPERRE:
+                        hw = Hoerweg(wortfeld=lambda a, r: text, musikgedaechtnis=MUSIK)
+                        auswertung = hw(ton, 16000, mit_verlauf=True)
+                        auswertung["rechts"].pop("klangfarbe", None)
+                        LETZTE["form"], LETZTE["text"] = auswertung["rechts"].get("melodie_form"), text
+                LIVE.pop(teile[2], None)
+                return self._senden(200, {"meldungen": live_neu(e), "auswertung": auswertung})
+            return self._senden(200, {"meldungen": live_neu(e)})
         if url.path == "/lernen":
             q = parse_qs(url.query)
             name = (q.get("name") or [""])[0].strip()[:80]

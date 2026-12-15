@@ -6,12 +6,15 @@
 
 - Wortfeld an Testseite und Testfeld anschließen (Dienst läuft, gemessen).
 - Melodie-Gedächtnis: Takt und Grundschlag als eigene Stufe.
+- Sprechen und Hören gleichzeitig (wie beim Menschen: eigene Stimme erkennen, unterbrochen werden, zuhören beim Reden).
 - Einbau als Hörmodul in Animas Testfeld.
 
 ## Verlauf
 
 | Datum | Problem | Lösung | Ergebnis | Status |
 |---|---|---|---|---|
+| 15.12.2026 | Text erst 1 bis 4 s nach dem Satzende, kein Wort vorher | Fortlaufendes Hören nach Gehirn-Vorbild: fortlaufender Erkenner, Phrasen an Pausen, Ende aus Wortlaut und Tonfall, Nachprüfung danach | 0,46 s statt 2,3 s, 1,8 % Wortfehler, Wörter schon beim Sprechen | gelöst |
+| 15.12.2026 | Fortlaufendes Hören belegt etwa 3 Rechenkerne | noch offen: weniger Fäden, kleinere Zahlenformate | | offen |
 | 15.12.2026 | Linke und rechte Hälfte arbeiteten getrennt | Zusammenführung nach dem Balken: Satzart aus Wörtern und Tonfall, gesprochen/gesungen/gesummt, Lied aus Melodie und Worten | "Du kommst morgen" mit steigendem Ende wird zur Frage | gelöst |
 | 15.12.2026 | Gesummtes Lied erkennen wie ein Mensch | Melodie-Gedächtnis: Tonschritte + Rhythmus, örtlicher Abgleich, Text aus dem Wortfeld fließt mit ein | 8 Töne: 97 % erkannt, 3 % Fehlalarme; unter 6 Tönen nur Vermutung | gelöst |
 | 15.12.2026 | Spracherkennung lud nicht (falsche Audio-Bibliothek) | passende Prozessor-Fassung installiert | kleine Fassung 0,25 bis 0,8 s je Satz, gleicher Text wie die große | gelöst |

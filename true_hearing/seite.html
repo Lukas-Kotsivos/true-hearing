@@ -24,8 +24,11 @@ canvas{width:100%;height:150px;display:block;border-top:1px solid var(--linie);m
 </style></head><body><main>
 <h1>True Hearing Testseite</h1>
 <p class="unter">Aufnehmen, sprechen oder singen, stoppen. Links das <b>WAS</b> (Takt, Silben, Wörter), rechts das <b>WIE</b> (Tonhöhe, Satzmelodie, Melodie).</p>
-<div class="leiste"><button id="knopf">● Aufnehmen</button>
+<div class="leiste"><button id="live">● Live hören</button><button id="knopf">● Aufnehmen</button>
 <label class="datei">oder Datei wählen <input type="file" id="datei" accept="audio/*" hidden></label><span id="hinweis"></span></div>
+<section class="karte balken" id="livekarte" style="display:none;margin:0 0 16px"><h2>Live: verstehen, während du sprichst</h2>
+ <p class="wozu">Wörter erscheinen schon beim Sprechen. Unten steht, wann das Ende deines Satzes erkannt wurde.</p>
+ <div class="text" id="livetext">–</div><p class="wozu" id="liveinfo"></p></section>
 <div class="zwei">
  <section class="karte links"><h2>Linke Hörrinde: WAS</h2><p class="wozu">kurze Hörfenster (25 ms), rastet auf den Silbentakt ein</p>
   <div class="text" id="text">–</div>
@@ -60,8 +63,8 @@ $("datei").onchange=e=>{if(e.target.files[0])senden(e.target.files[0])};
 async function senden(b){$("hinweis").textContent="hört zu …";const t0=performance.now();
  const r=await fetch("/hoeren",{method:"POST",body:b});const d=await r.json();
  if(d.fehler){$("hinweis").textContent=d.fehler;return}
- $("hinweis").textContent=`fertig in ${((performance.now()-t0)/1000).toFixed(1)} s (Hörweg ${(d.rechenzeit_ms/1000).toFixed(1)} s, Aufnahme ${d.dauer_s} s)`;zeigen(d)}
-function zeigen(d){const L=d.links,R=d.rechts,sm=R.satzmelodie;
+ $("hinweis").textContent=`fertig in ${((performance.now()-t0)/1000).toFixed(1)} s (Hörweg ${(d.rechenzeit_ms/1000).toFixed(1)} s, Aufnahme ${d.dauer_s} s)`;zeigen_(d)}
+function zeigen_(d){const L=d.links,R=d.rechts,sm=R.satzmelodie;
  $("text").textContent=L.text??"(Wortfeld nicht angeschlossen)";
  $("silben").textContent=L.silben.length;$("tempo").textContent=L.tempo_silben_s+" Silben pro Sekunde";
  $("theta").textContent=L.theta_hz+" Hz";$("rhythmus").textContent=Math.round(L.rhythmus_gleichmaessig*100)+" % gleichmäßig";
@@ -96,5 +99,36 @@ function malRechts(d){const [g,w,h]=leinwand("c_rechts"),T=d.dauer_s,z=d.verlauf
  g.strokeStyle=farbe("--rechts");g.lineWidth=2;g.beginPath();let auf=false;
  s.forEach((x,i)=>{if(x===null){auf=false;return}const X=z[i]/T*w,Y=h-8-(x-lo)/(hi-lo)*(h-16);auf?g.lineTo(X,Y):g.moveTo(X,Y);auf=true});g.stroke();
  g.fillStyle=farbe("--leise");g.font="12px system-ui";g.fillText("Tonhöhe über die Zeit",6,h-2)}
+let live=null;
+$("live").onclick=async()=>{
+ if(live){live.stopp();return}
+ const r=await fetch("/live/start",{method:"POST"});const st=await r.json();
+ if(st.fehler){$("hinweis").textContent=st.fehler;return}
+ let s;try{s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:false,autoGainControl:false}})}
+ catch(e){$("hinweis").textContent="Kein Mikrofon: "+e.message;return}
+ const ctx=new AudioContext({sampleRate:16000});const quelle=ctx.createMediaStreamSource(s);
+ const code="class P extends AudioWorkletProcessor{process(i){if(i[0][0])this.port.postMessage(i[0][0].slice(0));return true}};registerProcessor('p',P)";
+ await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code],{type:"text/javascript"})));
+ const knoten=new AudioWorkletNode(ctx,"p");quelle.connect(knoten);
+ let puffer=[],n=0,laeuft=true,phr=[],teil="",t0=performance.now(),warte=Promise.resolve();
+ $("livekarte").style.display="";$("livetext").textContent="…";$("liveinfo").textContent=st.fortlaufend?"fortlaufender Erkenner":"Satz-Erkenner im Silbentakt";
+ const zeigen=ms=>{for(const m of ms){
+   if(m.art==="teil")teil=m.text;
+   if(m.art==="phrase"||m.art==="phrase_ergaenzt"){teil=""}
+   if(m.art==="ende"){phr.push(m.text);teil="";$("liveinfo").textContent=`Ende erkannt nach ${m.nach_pause_s} s Pause (${m.sicher?"Wortlaut und Tonfall sagen Ende":"nur teilweise sicher, länger gewartet"}), Satzende ${({fallend:"fällt",steigend:"steigt",schwebend:"schwebt",unklar:"unklar"})[m.grenzton]}`}
+   if(m.art==="weiter")$("liveinfo").textContent=`Du hast doch weitergeredet (${m.nach_ende_s} s nach dem Ende), Anima hätte gewartet.`;
+   if(m.art==="nachgeprueft")$("liveinfo").textContent=`Nachgeprüft: "${m.vorher}" → "${m.text}"`;}
+  $("livetext").textContent=(phr.join(" ")+" "+teil).trim()||"…"};
+ const senden=(daten,pfad)=>warte=warte.then(async()=>{const r=await fetch(pfad,{method:"POST",body:daten});const d=await r.json();if(d.meldungen)zeigen(d.meldungen);return d});
+ knoten.port.onmessage=e=>{if(!laeuft)return;puffer.push(e.data);n+=e.data.length;
+  if(n>=1600){const x=new Int16Array(n);let o=0;for(const b of puffer){for(let i=0;i<b.length;i++)x[o++]=Math.max(-32768,Math.min(32767,b[i]*32768));}
+   puffer=[];n=0;senden(x.buffer,"/live/"+st.id)}};
+ const holen=setInterval(()=>{if(laeuft)senden(new ArrayBuffer(0),"/live/"+st.id)},150);
+ live={stopp:async()=>{laeuft=false;clearInterval(holen);s.getTracks().forEach(t=>t.stop());ctx.close();live=null;
+  $("live").textContent="● Live hören";$("live").classList.remove("an");$("hinweis").textContent="wertet aus …";
+  const d=await senden(new ArrayBuffer(0),"/live/"+st.id+"/ende");
+  if(d.auswertung&&!d.auswertung.leer){zeigen([]);zeigenAlles(d.auswertung)}$("hinweis").textContent=""}};
+ $("live").textContent="■ Stopp";$("live").classList.add("an");$("hinweis").textContent="hört zu, sprich einfach …"};
+function zeigenAlles(d){zeigen_(d)}
 fetch("/stand").then(r=>r.json()).then(s=>{if(!s.wortfeld)$("hinweis").textContent="Wortfeld (Spracherkennung) läuft noch nicht, alles andere geht."});
 </script></body></html>
