@@ -4,7 +4,7 @@
   GET  /stand       läuft der Dienst, ist das Wortfeld erreichbar
   POST /lernen?name=..&text=..   letzte Aufnahme als Lied merken (Melodie-Gedächtnis)
   GET  /lieder      bekannte Lieder
-  POST /live/start             fortlaufendes Hören beginnen -> {"id": ..}
+  POST /live/start[?sprecher=name]  fortlaufendes Hören beginnen -> {"id": ..}; mit Namen lernt es die Person
   POST /live/<id>              Ton-Stück (16 kHz, 16 bit, mono, roh) -> neue Meldungen (Wörter, Phrasen, Ende)
   POST /live/<id>/spricht      {"an": true|false}: Anima spricht gerade (Meldungen "dazwischen", "rueckmeldung")
   POST /live/<id>/ende         Schluss: restliche Meldungen + Auswertung beider Hälften der ganzen Aufnahme
@@ -44,7 +44,7 @@ STROM_FABRIK = None
 STROM_SPERRE = threading.Lock()
 
 
-def live_start():
+def live_start(sprecher=None):
     global STROM_FABRIK
     from .strom import HoerStrom
     with STROM_SPERRE:
@@ -58,8 +58,13 @@ def live_start():
         m["t"] = round(time.monotonic() - t0, 3)
         meldungen.append(m)
     genau = (lambda a, r: WORTFELD(a, r)) if WORTFELD.erreichbar() else None
+    anpassung = None
+    if sprecher:
+        from .anpassung import SprecherAnpassung
+        anpassung = SprecherAnpassung(sprecher, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                                             "laufzeit", "sprecher"))
     if STROM_FABRIK:
-        strom = HoerStrom(strom=STROM_FABRIK, genau=genau, melden=melden)
+        strom = HoerStrom(strom=STROM_FABRIK, genau=genau, melden=melden, anpassung=anpassung)
     elif WORTFELD.erreichbar():
         strom = HoerStrom(schnell=lambda a, r: WORTFELD(a, r), melden=melden)
     else:
@@ -122,7 +127,7 @@ class Anfrage(BaseHTTPRequestHandler):
     def do_POST(self):
         url = urlparse(self.path)
         if url.path == "/live/start":
-            k = live_start()
+            k = live_start((parse_qs(url.query).get("sprecher") or [None])[0])
             if not k:
                 return self._senden(503, {"fehler": "Kein Wortfeld erreichbar (Spracherkennung läuft nicht)."})
             return self._senden(200, {"id": k, "fortlaufend": bool(STROM_FABRIK)})

@@ -36,6 +36,7 @@ import numpy as np
 from .hirnstamm import Colliculus
 from .ohr import Schnecke
 from .signal import RATE, halbtoene
+from .anpassung import unterschiede
 from .reparatur import bereinigen
 from .wechsel import Wechsel
 
@@ -70,13 +71,14 @@ _KANTEN = np.unique(np.geomspace(4, 80, 13).astype(int))           # 250 Hz bis 
 class HoerStrom:
     def __init__(self, schnell=None, genau=None, melden=None, rate=RATE, pause_phrase_s=0.25, ende_sicher_s=0.35,
                  ende_unsicher_s=0.9, min_abstand_s=0.12, max_ohne_anstoss_s=0.45, uhr=time.monotonic,
-                 hintergrund=True, strom=None):
+                 hintergrund=True, strom=None, anpassung=None):
         """schnell: Satz-Erkenner callable(ton, rate) -> Text, wird im Silbentakt angestoßen.
         strom: statt dessen ein fortlaufendes Wortfeld, callable(melden) -> Objekt mit hinein(), schluss(),
         gehoert_bis und verzoegerung_ms (z. B. wortfeld_strom.WortStrom). Es hört jeden Laut einmal mit."""
         if schnell is None and strom is None:
             raise ValueError("schnell oder strom angeben")
         self.schnell, self.genau, self.strom_fabrik = schnell, genau, strom
+        self.anpassung = anpassung                  # anpassung.SprecherAnpassung der Person, die spricht
         self.melden = melden or (lambda m: None)
         self.rate = rate
         self.pause_phrase_s, self.ende_sicher_s, self.ende_unsicher_s = pause_phrase_s, ende_sicher_s, ende_unsicher_s
@@ -123,6 +125,7 @@ class HoerStrom:
         self.vorlauf = []                           # letzte 200 ms vor dem Sprechbeginn
         self.laut_ende_s = 0.0
         self.ws_start = 0.0
+        self.letztes_ende_roh = ""
         self.ueberlast_gemeldet = False
         self.sinn_n = 0                             # bei so vielen festen Wörtern kam zuletzt "sinn_klar"
         self.spektrum_alt = None                    # für das Zögern-Erkennen ("äh": gleichbleibender Klang)
@@ -454,8 +457,15 @@ class HoerStrom:
         geprueft.add(nr)
         if liste is not self.phrasen and len(geprueft) == len(liste):
             neu = " ".join(liste).strip()
+            roh = getattr(self, "letztes_ende_roh", self.letztes_ende)
+            if self.anpassung is not None and neu:
+                self.anpassung.lernen(unterschiede(roh, neu))
             if neu and neu != self.letztes_ende and _woerter(neu) != _woerter(self.letztes_ende):
-                self.melden(_reparatur({"art": "ende_ergaenzt", "text": neu, "nachgeprueft": True}, self._mit_zoegern))
+                m = {"art": "ende_ergaenzt", "text": neu, "nachgeprueft": True}
+                u = unterschiede(self.letztes_ende, neu)
+                if u:
+                    m["unsicher"] = u                            # hier waren schneller und genauer Weg uneins
+                self.melden(_reparatur(m, self._mit_zoegern))
 
     def _grenzton(self, ton):
         """Rechte Hälfte: Tonhöhe der letzten 0,6 s, Ende fallend, steigend oder schwebend."""
@@ -502,8 +512,14 @@ class HoerStrom:
             self.ende_gemeldet = True
             self.ende_zeit = self.zeit_s
             self.letztes_ende = self.ws_text if self.ws is not None else " ".join(self.phrasen).strip()
+            self.letztes_ende_roh = self.letztes_ende
+            angepasst = []
+            if self.anpassung is not None:
+                self.letztes_ende, angepasst = self.anpassung.anwenden(self.letztes_ende)
             m = {"art": "ende", "text": self.letztes_ende, "sicher": sicher,
                  "satz_zu": satz_zu, "grenzton": ton, "nach_pause_s": round(self.stille_s, 2)}
+            if angepasst:
+                m["angepasst"] = angepasst                       # gelernte Fehlhörungen dieser Person berichtigt
             if hinterher or (self.ws is not None and not self.letztes_ende.strip()):
                 m["ueberlastet"] = True                          # Text fehlt oder ist unvollständig: nachfragen
             self.ueberlast_gemeldet = False
