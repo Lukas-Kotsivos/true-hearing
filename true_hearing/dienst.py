@@ -139,8 +139,13 @@ class Anfrage(BaseHTTPRequestHandler):
                 e["strom"].schluss()
                 time.sleep(0.3)
                 ton = np.concatenate(e["ton"]) if e["ton"] else np.zeros(0, np.float32)
-                text = " ".join([m["text"] for m in e["meldungen"] if m["art"] == "ende"]
-                                + list(e["strom"].phrasen)).strip() or None
+                enden = []
+                for m in e["meldungen"]:
+                    if m["art"] == "ende":
+                        enden.append(m["text"])
+                    elif m["art"] == "ende_ergaenzt" and enden:
+                        enden[-1] = m["text"]
+                text = " ".join(enden + list(e["strom"].phrasen)).strip() or None
                 auswertung = None
                 if ton.size >= 1600:
                     with SPERRE:

@@ -115,6 +115,7 @@ $("live").onclick=async()=>{
  const zeigen=ms=>{for(const m of ms){
    if(m.art==="teil")teil=m.text;
    if(m.art==="phrase"||m.art==="phrase_ergaenzt"){teil=""}
+   if(m.art==="ende_ergaenzt"){phr[phr.length-1]=m.text}
    if(m.art==="ende"){phr.push(m.text);teil="";$("liveinfo").textContent=`Ende erkannt nach ${m.nach_pause_s} s Pause (${m.sicher?"Wortlaut und Tonfall sagen Ende":"nur teilweise sicher, länger gewartet"}), Satzende ${({fallend:"fällt",steigend:"steigt",schwebend:"schwebt",unklar:"unklar"})[m.grenzton]}`}
    if(m.art==="weiter")$("liveinfo").textContent=`Du hast doch weitergeredet (${m.nach_ende_s} s nach dem Ende), Anima hätte gewartet.`;
    if(m.art==="nachgeprueft")$("liveinfo").textContent=`Nachgeprüft: "${m.vorher}" → "${m.text}"`;}

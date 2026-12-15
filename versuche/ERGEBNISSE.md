@@ -57,3 +57,5 @@ Recordings played in real time (20 ms pieces) on the CPU of a home PC while othe
 | continuous recogniser, 0.56 s look-ahead | 0.68 s / 1.19 s (7 recordings) | 70 to 85 % | 1.4 % | |
 
 Human reference: words are recognised about 200 to 300 ms after onset, often before they end; the gap between turns is about 200 ms (Gwilliams 2022, Levinson and Torreira 2015).
+
+Full listening path (`strom_diagnose.py`, streaming recogniser inside `HoerStrom`, 6 recordings, 3 threads): text complete in all 6, end of turn reported 0.8 to 1.0 s after the speaker stopped (0.35 s pause rule + look-ahead + compute), recogniser at most 0.6 to 0.8 s behind the sound, about 1.1 CPU cores. With 6 threads while another program used two cores, the recogniser fell 3.8 s behind; therefore 3 threads.

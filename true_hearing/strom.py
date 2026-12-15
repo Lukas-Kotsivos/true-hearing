@@ -21,7 +21,8 @@ Benutzung:
     for stueck in mikrofon():  # float32, 16 kHz, beliebig kleine Stücke
         s.hinein(stueck)
     s.schluss()
-Meldungen (dict mit "art"): wort, teil, phrase, nachgeprueft, ende_erwartet, ende, weiter (doch nicht zu Ende).
+Meldungen (dict mit "art"): wort, teil, phrase, phrase_ergaenzt, nachgeprueft, ende_erwartet, ende, ende_ergaenzt
+(ein spätes Wort nach dem Ende), weiter (doch nicht zu Ende).
 """
 import threading
 import time
@@ -85,15 +86,21 @@ class HoerStrom:
         self.phrasen = []                           # fertige Phrasen-Texte des Redebeitrags
         self.ende_gemeldet = False
         self.ende_zeit = -10.0
+        self.letztes_ende = ""
         self.t_sent = None                          # Uhrzeit des letzten Anstoßes (Messung)
         self.anstoesse = 0
         self.letzte_phrase_ende = None
         self.laut_bis = 0                           # Phrasen-Länge beim letzten lauten Rahmen
         self.hypo_bis = -1                          # Phrasen-Länge, die die letzte Erkennung gehört hat
         self.hypo_text = ""
-        self.ws = None                              # laufendes fortlaufendes Wortfeld (je Redebeitrag)
-        self.ws_woerter = []                        # alles, was es in diesem Redebeitrag erkannt hat
-        self.ws_basis = 0                           # erstes Wort der laufenden Phrase
+        self.ws = None                              # laufendes fortlaufendes Wortfeld (hört durchgehend mit)
+        self.ws_woerter = []                        # fertige Wörter des laufenden Redebeitrags
+        self.ws_alle_n = 0                          # so viele Wörter hat das Wortfeld insgesamt geliefert
+        self.beitrag_start = 0                      # ab diesem Wort beginnt der laufende Redebeitrag
+        self.ws_offen = ""                          # noch nicht fertiges letztes Wort
+        self.ws_text = ""                           # alles Erkannte des Redebeitrags
+        self.ws_phrasen_bis = 0                     # so viele Wörter gehörten zu früheren Phrasen
+        self.offen_seit = 0.0                       # seit wann (gehörte Zeit) es unverändert ist
         self.vorlauf = []                           # letzte 200 ms vor dem Sprechbeginn
         self.laut_ende_s = 0.0
 
@@ -128,11 +135,16 @@ class HoerStrom:
             self.stille_s = 0.0
             if self.strom_fabrik is not None and self.ws is None:
                 self.ws = self.strom_fabrik(self._ws_melden)
-                self.ws_woerter, self.ws_basis = [], 0
+                self.ws_woerter, self.ws_alle_n, self.beitrag_start = [], 0, 0
+                self.ws_text, self.ws_offen, self.ws_phrasen_bis = "", "", 0
                 for v in self.vorlauf:
                     self.ws.hinein(v)
             if not self.spricht:
                 self.spricht = True
+                if self.ende_gemeldet and self.ws is not None:
+                    # neuer Redebeitrag: Wörter ab hier gehören zu ihm
+                    self.beitrag_start = self.ws_alle_n
+                    self.ws_woerter, self.ws_text, self.ws_offen, self.ws_phrasen_bis = [], "", "", 0
                 if self.ende_gemeldet and self.zeit_s - self.ende_zeit < 3.0:
                     # Er redet doch weiter: wer schon antworten wollte, hält inne (Sprecherwechsel-Reparatur)
                     self.melden({"art": "weiter", "nach_ende_s": round(self.zeit_s - self.ende_zeit, 2)})
@@ -153,33 +165,38 @@ class HoerStrom:
                 self._anstossen()                                # Verstummen stößt an (Hörrinde meldet auch das Ende)
             if self.stille_s >= self.pause_phrase_s and len(self.phrase) > 0:
                 self._phrase_abschliessen()
-        elif self.phrasen and not self.ende_gemeldet:
+        else:
             self.stille_s += RAHMEN / self.rate
-            self._ende_pruefen()
+            if self.phrasen and not self.ende_gemeldet:
+                self._ende_pruefen()
+            elif self.ws is not None and self.stille_s > 5.0:
+                ws, self.ws = self.ws, None                      # lange Stille: Wortfeld schlafen legen (spart Rechenzeit)
+                threading.Thread(target=ws.schluss, daemon=True).start()
 
     def _ws_melden(self, m):
-        """Fortlaufendes Wortfeld meldet neuen Text: neue Wörter der laufenden Phrase weitergeben."""
-        alle = _woerter(m.get("text", ""))
-        if not self.spricht and self.phrasen and len(alle) > self.ws_basis:
-            # Nachzügler: die letzten Wörter kamen erst nach dem Phrasen-Abschluss an
-            extra = " ".join(alle[self.ws_basis:])
-            self.phrasen[-1] = (self.phrasen[-1] + " " + extra).strip()
-            if self.letzte_phrase_ende:
-                self.letzte_phrase_ende = (self.phrasen[-1], self.letzte_phrase_ende[1])
-            self.ws_basis = len(alle)
-            self.ws_woerter = alle
-            self.melden({"art": "phrase_ergaenzt", "nr": len(self.phrasen) - 1, "text": self.phrasen[-1]})
-            self.melden({"art": "teil", "text": " ".join(self.phrasen).strip(), "fest": 0,
-                         "gehoert_bis_s": round(m.get("gehoert_bis_s", 0), 2)})
+        """Fortlaufendes Wortfeld meldet neuen Text des Redebeitrags. Der Text gehört dem ganzen Redebeitrag;
+        Phrasen dienen nur dem Tonfall und der Zeit (das Wortfeld hinkt etwas hinterher, Wörter werden darum
+        nicht an Phrasen zerschnitten)."""
+        roh = m.get("roh", m.get("text", ""))
+        gesamt = _woerter(roh)
+        self.ws_alle_n = len(gesamt)
+        alle = gesamt[self.beitrag_start:]
+        offen = "" if not alle or roh.endswith((" ", ".", ",", "!", "?", ";", ":")) else alle[-1]
+        if offen != self.ws_offen:
+            self.offen_seit = m.get("gehoert_bis_s", 0.0)
+        self.ws_offen = offen
+        fertig = alle[:-1] if offen else alle
+        for i in range(len(self.ws_woerter), len(fertig)):
+            self.melden({"art": "wort", "wort": fertig[i], "nr": i, "gehoert_bis_s": round(m.get("gehoert_bis_s", 0), 2)})
+        self.ws_woerter = fertig
+        self.ws_text = " ".join(alle)
+        if self.ende_gemeldet and not self.spricht and self.ws_text != self.letztes_ende:
+            self.letztes_ende = self.ws_text                     # Nachzügler nach dem Ende
+            self.melden({"art": "ende_ergaenzt", "text": self.letztes_ende})
             return
-        for i in range(max(self.ws_basis + self.erkannt, len(self.ws_woerter)), len(alle)):
-            self.melden({"art": "wort", "wort": alle[i], "nr": i - self.ws_basis,
-                         "gehoert_bis_s": round(m.get("gehoert_bis_s", 0), 2)})
-        self.ws_woerter = alle
-        self.hypo = alle[self.ws_basis:]
-        self.erkannt = len(self.hypo)
-        self.melden({"art": "teil", "text": " ".join(self.phrasen + [" ".join(self.hypo)]).strip(),
-                     "fest": self.erkannt, "gehoert_bis_s": round(m.get("gehoert_bis_s", 0), 2)})
+        self.hypo = alle
+        self.melden({"art": "teil", "text": self.ws_text, "fest": len(fertig),
+                     "gehoert_bis_s": round(m.get("gehoert_bis_s", 0), 2)})
 
     def _kern_pruefen(self):
         """Silbenkern = Gipfel der Lautstärke (12 ms geglättet minus 120 ms), gerade überschritten."""
@@ -245,8 +262,9 @@ class HoerStrom:
             time.sleep(0.005)
         t0 = self.uhr()
         if self.ws is not None:
-            text = " ".join(self.ws_woerter[self.ws_basis:])
-            self.ws_basis = len(self.ws_woerter)
+            w = _woerter(self.ws_text)
+            text = " ".join(w[self.ws_phrasen_bis:])             # nur zur Anzeige; der Redebeitrag zählt als Ganzes
+            self.ws_phrasen_bis = len(w)
         elif self.hypo_bis >= self.laut_bis and self.hypo_text:
             text = self.hypo_text                                # alles Gesprochene ist schon erkannt
         else:
@@ -305,8 +323,12 @@ class HoerStrom:
         if not self.letzte_phrase_ende or self.ende_gemeldet:
             return
         if self.ws is not None and self.stille_s < 1.5 and \
-                self.ws.gehoert_bis < self.laut_ende_s + self.ws.verzoegerung_ms / 1000 + 0.05:
+                self.ws.gehoert_bis < self.laut_ende_s + self.ws.verzoegerung_ms / 1000 + 0.2:
             return                                               # das Wortfeld hat das Ende noch nicht ganz gehört
+        if self.ws is not None and self.ws_offen and self.ws.gehoert_bis - self.offen_seit < 0.3 and self.stille_s < 1.2:
+            return                                               # das letzte Wort kann noch wachsen
+        if self.ws is not None:
+            self.letzte_phrase_ende = (self.ws_text, self.letzte_phrase_ende[1])
         text, ton = self.letzte_phrase_ende
         w = [_rein(x) for x in _woerter(text)]
         satz_zu = bool(w) and w[-1] not in OFFENE_ENDEN and not text.rstrip().endswith((",", "-"))
@@ -316,10 +338,8 @@ class HoerStrom:
         if self.stille_s >= warten:
             self.ende_gemeldet = True
             self.ende_zeit = self.zeit_s
-            if self.ws is not None:
-                ws, self.ws = self.ws, None
-                threading.Thread(target=ws.schluss, daemon=True).start()
-            self.melden({"art": "ende", "text": " ".join(self.phrasen).strip(), "sicher": sicher,
+            self.letztes_ende = self.ws_text if self.ws is not None else " ".join(self.phrasen).strip()
+            self.melden({"art": "ende", "text": self.letztes_ende, "sicher": sicher,
                          "satz_zu": satz_zu, "grenzton": ton, "nach_pause_s": round(self.stille_s, 2)})
             self.phrasen = []
         elif sicher and self.stille_s < 0.02:
@@ -331,7 +351,7 @@ class HoerStrom:
             self.stille_s = max(self.stille_s, self.pause_phrase_s)
             self._phrase_abschliessen()
         if self.phrasen and not self.ende_gemeldet:
-            self.stille_s = max(self.stille_s, self.ende_unsicher_s)
+            self.stille_s = max(self.stille_s, 2.0)
             self._ende_pruefen()
         if self.ws is not None:
             ws, self.ws = self.ws, None

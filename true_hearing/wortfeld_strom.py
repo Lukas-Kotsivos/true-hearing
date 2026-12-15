@@ -16,21 +16,27 @@ import time
 
 os.environ.setdefault("HIP_VISIBLE_DEVICES", "")
 os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
+os.environ.setdefault("OMP_WAIT_POLICY", "PASSIVE")   # wartende Fäden schlafen statt zu kreisen
 
 import numpy as np
 
 MODELL = os.environ.get("TRUE_HEARING_STROM_MODELL", "nvidia/nemotron-3.5-asr-streaming-0.6b")
 _GELADEN = {}
+RECHNEN = threading.Lock()      # ein Modell, eine Erkennung zur Zeit (generate ist nicht mehrfach gleichzeitig nutzbar)
 
 
 def laden(modell=MODELL, faeden=None):
     if modell not in _GELADEN:
         import torch
         from transformers import AutoModelForRNNT, AutoProcessor
-        torch.set_num_threads(int(faeden or os.environ.get("TRUE_HEARING_WORTFELD_FAEDEN", "6")))
+        # 3 Fäden: gemessen 1 Kern Last und 0,5 s Rückstand; 6 Fäden kämpften mit anderen Programmen (3,8 s Rückstand)
+        torch.set_num_threads(int(faeden or os.environ.get("TRUE_HEARING_STROM_FAEDEN", "3")))
         proz = AutoProcessor.from_pretrained(modell)
         mod = AutoModelForRNNT.from_pretrained(modell, dtype=torch.float32).eval()
         _GELADEN[modell] = (proz, mod)
+        w = WortStrom(modell=modell)                      # aufwärmen: der erste Durchlauf ist sonst langsam
+        w.hinein(np.zeros(16000, np.float32))
+        w.schluss()
     return _GELADEN[modell]
 
 
@@ -48,6 +54,7 @@ class WortStrom:
         self.fertig = False
         self.text = ""
         self.gehoert_bis = 0.0
+        self.rueckstand_max = 0.0              # wie weit das Erkennen hinter dem Gehörten lag (s)
         self.streamer = TextIteratorStreamer(self.proz.tokenizer, skip_special_tokens=True)
         self._erzeuger = threading.Thread(target=self._erzeugen, daemon=True)
         self._leser = threading.Thread(target=self._lesen, daemon=True)
@@ -92,6 +99,7 @@ class WortStrom:
             e = p(self.ton[start:ende], sampling_rate=16000, is_streaming=True, is_first_audio_chunk=False,
                   language=self.sprache, return_tensors="pt")
             self.gehoert_bis = ende / 16000
+            self.rueckstand_max = max(self.rueckstand_max, len(self.ton) / 16000 - self.gehoert_bis)
             yield e.input_features
             idx += p.num_mel_frames_per_audio_chunk
             start = idx * hop - nfft // 2
@@ -102,7 +110,7 @@ class WortStrom:
         erste = p(self.ton[: p.num_samples_first_audio_chunk], sampling_rate=16000, is_streaming=True,
                   is_first_audio_chunk=True, language=self.sprache, return_tensors="pt")
         self.gehoert_bis = p.num_samples_first_audio_chunk / 16000
-        with torch.inference_mode():
+        with RECHNEN, torch.inference_mode():
             self.mod.generate(**{**erste, "input_features": self._stuecke(erste), "streamer": self.streamer})
 
     def _lesen(self):
@@ -110,5 +118,5 @@ class WortStrom:
             if not stueck:
                 continue
             self.text += stueck
-            self.melden({"art": "text", "neu": stueck, "text": self.text.strip(), "gehoert_bis_s": round(self.gehoert_bis, 3),
+            self.melden({"art": "text", "neu": stueck, "text": self.text.strip(), "roh": self.text, "gehoert_bis_s": round(self.gehoert_bis, 3),
                          "zeit": self.uhr()})
