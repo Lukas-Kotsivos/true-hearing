@@ -1,0 +1,34 @@
+"""Wer spricht (stimmen.py): Vergleich und Lernen ohne Modell, Merkmale wie Kaldi."""
+import tempfile
+import unittest
+
+import numpy as np
+
+from true_hearing.stimmen import Stimmen, fbank
+
+
+def einheit(v):
+    v = np.asarray(v, np.float32)
+    return v / np.linalg.norm(v)
+
+
+class TestStimmen(unittest.TestCase):
+    def test_fbank_form(self):
+        f = fbank(np.random.default_rng(0).standard_normal(16000).astype(np.float32) * 0.1)
+        self.assertEqual(f.shape, (98, 80))
+        self.assertLess(abs(float(f.mean())), 1e-3)
+
+    def test_bekannt_unbekannt_und_lernen(self):
+        rng = np.random.default_rng(1)
+        lukas, anna = einheit(rng.standard_normal(256)), einheit(rng.standard_normal(256))
+        with tempfile.TemporaryDirectory() as d:
+            s = Stimmen(d)
+            s.anlernen("Lukas", lukas)
+            self.assertEqual(s.erkennen(einheit(lukas + 0.3 * einheit(rng.standard_normal(256))))[0], "lukas")
+            self.assertEqual(s.erkennen(anna)[0], "unbekannt_1")
+            self.assertEqual(s.erkennen(einheit(anna + 0.2 * einheit(rng.standard_normal(256))))[0], "unbekannt_1")
+            self.assertEqual(Stimmen(d).erkennen(lukas)[0], "lukas")        # bleibt gespeichert
+
+
+if __name__ == "__main__":
+    unittest.main()

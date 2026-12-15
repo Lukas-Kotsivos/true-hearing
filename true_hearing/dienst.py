@@ -6,6 +6,8 @@
   GET  /lieder      bekannte Lieder
   POST /live/start[?sprecher=name]  fortlaufendes Hören beginnen -> {"id": ..}; mit Namen lernt es die Person
   POST /live/<id>              Ton-Stück (16 kHz, 16 bit, mono, roh) -> neue Meldungen (Wörter, Phrasen, Ende)
+  POST /stimme/anlernen?name=x  Stimme einer Person lernen (etwa 30 s Ton)
+  POST /live/<id>/das_war?name=x  letzten Redebeitrag dieser Person zuordnen (Stimme dazulernen)
   POST /live/<id>/spricht      {"an": true|false}: Anima spricht gerade (Meldungen "dazwischen", "rueckmeldung")
   POST /live/<id>/ende         Schluss: restliche Meldungen + Auswertung beider Hälften der ganzen Aufnahme
 Start: python3 -m true_hearing.dienst   (Port über TRUE_HEARING_PORT)"""
@@ -42,6 +44,11 @@ def live_wortfeld():
 
 STROM_FABRIK = None
 STROM_SPERRE = threading.Lock()
+LAUFZEIT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "laufzeit")
+from .stimmen import Abdruck, Stimmen  # noqa: E402
+ABDRUCK = Abdruck(os.environ.get("TRUE_HEARING_STIMMABDRUCK") or os.path.join(
+    os.path.expanduser("~/.local/true-hearing"), "stimmabdruck", "voxceleb_resnet34_LM.onnx"))
+STIMMEN = Stimmen(os.path.join(LAUFZEIT, "stimmen"))
 
 
 def live_start(sprecher=None):
@@ -61,10 +68,11 @@ def live_start(sprecher=None):
     anpassung = None
     if sprecher:
         from .anpassung import SprecherAnpassung
-        anpassung = SprecherAnpassung(sprecher, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                                                             "laufzeit", "sprecher"))
+        anpassung = SprecherAnpassung(sprecher, os.path.join(LAUFZEIT, "sprecher"))
+    stimmen = (ABDRUCK, STIMMEN) if ABDRUCK.verfuegbar() else None
     if STROM_FABRIK:
-        strom = HoerStrom(strom=STROM_FABRIK, genau=genau, melden=melden, anpassung=anpassung)
+        strom = HoerStrom(strom=STROM_FABRIK, genau=genau, melden=melden, anpassung=anpassung, stimmen=stimmen,
+                          anpassung_ordner=os.path.join(LAUFZEIT, "sprecher"))
     elif WORTFELD.erreichbar():
         strom = HoerStrom(schnell=lambda a, r: WORTFELD(a, r), melden=melden)
     else:
@@ -118,7 +126,8 @@ class Anfrage(BaseHTTPRequestHandler):
                 return self._senden(200, f.read(), "text/html; charset=utf-8")
         if self.path == "/stand":
             return self._senden(200, {"laeuft": True, "wortfeld": WORTFELD.erreichbar(), "wortfeld_url": WORTFELD.url,
-                                      "lieder": len(MUSIK.lieder)})
+                                      "lieder": len(MUSIK.lieder), "stimmabdruck": ABDRUCK.verfuegbar(),
+                                      "stimmen": STIMMEN.namen()})
         if self.path == "/lieder":
             return self._senden(200, [{"name": n, "herkunft": l.get("herkunft"), "toene": len(l["schritte"]) + 1}
                                       for n, l in sorted(MUSIK.lieder.items())])
@@ -126,6 +135,22 @@ class Anfrage(BaseHTTPRequestHandler):
 
     def do_POST(self):
         url = urlparse(self.path)
+        if url.path == "/stimme/anlernen":
+            # Stimme einer Person lernen (etwa 30 s Sprechen). Rohes 16-bit-PCM mit X-Format: pcm16, sonst jede Tondatei
+            name = (parse_qs(url.query).get("name") or [""])[0].strip()
+            n = int(self.headers.get("Content-Length", 0))
+            roh = self.rfile.read(n) if n else b""
+            if not name or not roh:
+                return self._senden(400, {"fehler": "name und Ton nötig"})
+            if self.headers.get("X-Format", "") == "pcm16":
+                ton = np.frombuffer(roh, dtype=np.int16).astype(np.float32) / 32768.0
+            else:
+                ton = dekodieren(roh)
+            if not ABDRUCK.verfuegbar():
+                return self._senden(503, {"fehler": "Stimmabdruck-Modell fehlt"})
+            stuecke = [ton[i:i + 16000 * 4] for i in range(0, max(1, len(ton) - 16000), 16000 * 4)]
+            n_gut = sum(STIMMEN.anlernen(name, ABDRUCK(x)) for x in stuecke if len(x) >= 16000)
+            return self._senden(200, {"name": name, "stuecke": n_gut, "stimmen": STIMMEN.namen()})
         if url.path == "/live/start":
             k = live_start((parse_qs(url.query).get("sprecher") or [None])[0])
             if not k:
@@ -137,6 +162,12 @@ class Anfrage(BaseHTTPRequestHandler):
             if not e:
                 return self._senden(404, {"fehler": "unbekannte Sitzung"})
             n = int(self.headers.get("Content-Length", 0))
+            if len(teile) > 3 and teile[3] == "das_war":
+                # "Das war ich": den letzten Redebeitrag dieser Person zuordnen und ihre Stimme dazulernen
+                name = (parse_qs(url.query).get("name") or [""])[0].strip()
+                ton = np.concatenate(e["ton"])[-16000 * 10:] if e["ton"] else np.zeros(0, np.float32)
+                ok = bool(name) and ABDRUCK.verfuegbar() and STIMMEN.anlernen(name, ABDRUCK(ton))
+                return self._senden(200 if ok else 400, {"gelernt": bool(ok), "stimmen": STIMMEN.namen()})
             if len(teile) > 3 and teile[3] == "spricht":
                 try:
                     an = bool(json.loads(self.rfile.read(n) or b"{}").get("an"))

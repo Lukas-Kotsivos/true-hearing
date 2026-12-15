@@ -23,7 +23,8 @@ Benutzung:
     s.schluss()
 Meldungen (dict mit "art"): wort, teil, phrase, phrase_ergaenzt, nachgeprueft, ende_erwartet, ende, ende_ergaenzt
 (ein spätes Wort nach dem Ende), weiter (doch nicht zu Ende), sinn_klar (ab hier kann die Antwort geplant werden),
-bereit (Ton sagt Ende: Antwort bereitlegen), ende/ende_ergaenzt tragen bei Versprechern "bereinigt", "korrekturen" und "fueller" (siehe reparatur.py).
+bereit (Ton sagt Ende: Antwort bereitlegen), sprecher (wer die Phrase gesprochen hat, Stimmabdruck; "ende" trägt dann auch "sprecher").
+ende/ende_ergaenzt tragen bei Versprechern "bereinigt", "korrekturen" und "fueller" (siehe reparatur.py).
 los (Ton und Wortlaut: jetzt antworten, siehe wechsel.py), dazwischen / rueckmeldung (während Anima spricht,
 siehe selbst_spricht), halten (Pause, aber er redet noch), ueberlastet (das Wortfeld kommt nicht hinterher, Text kommt später;
 "ende" trägt dann "ueberlastet": true, wenn der Text fehlt).
@@ -71,7 +72,7 @@ _KANTEN = np.unique(np.geomspace(4, 80, 13).astype(int))           # 250 Hz bis 
 class HoerStrom:
     def __init__(self, schnell=None, genau=None, melden=None, rate=RATE, pause_phrase_s=0.25, ende_sicher_s=0.35,
                  ende_unsicher_s=0.9, min_abstand_s=0.12, max_ohne_anstoss_s=0.45, uhr=time.monotonic,
-                 hintergrund=True, strom=None, anpassung=None):
+                 hintergrund=True, strom=None, anpassung=None, stimmen=None, anpassung_ordner=None):
         """schnell: Satz-Erkenner callable(ton, rate) -> Text, wird im Silbentakt angestoßen.
         strom: statt dessen ein fortlaufendes Wortfeld, callable(melden) -> Objekt mit hinein(), schluss(),
         gehoert_bis und verzoegerung_ms (z. B. wortfeld_strom.WortStrom). Es hört jeden Laut einmal mit."""
@@ -79,6 +80,10 @@ class HoerStrom:
             raise ValueError("schnell oder strom angeben")
         self.schnell, self.genau, self.strom_fabrik = schnell, genau, strom
         self.anpassung = anpassung                  # anpassung.SprecherAnpassung der Person, die spricht
+        self.anpassung_fest = anpassung is not None
+        self.stimmen = stimmen                      # (stimmen.Abdruck, stimmen.Stimmen) oder None
+        self.anpassung_ordner = anpassung_ordner
+        self._anpassungen = {}
         self.melden = melden or (lambda m: None)
         self.rate = rate
         self.pause_phrase_s, self.ende_sicher_s, self.ende_unsicher_s = pause_phrase_s, ende_sicher_s, ende_unsicher_s
@@ -126,6 +131,7 @@ class HoerStrom:
         self.laut_ende_s = 0.0
         self.ws_start = 0.0
         self.letztes_ende_roh = ""
+        self.sprecher = None                        # wer zuletzt gesprochen hat (Stimmabdruck)
         self.ueberlast_gemeldet = False
         self.sinn_n = 0                             # bei so vielen festen Wörtern kam zuletzt "sinn_klar"
         self.spektrum_alt = None                    # für das Zögern-Erkennen ("äh": gleichbleibender Klang)
@@ -435,10 +441,34 @@ class HoerStrom:
                 threading.Thread(target=self._nachpruefen, args=(nr, ton, text, self.phrasen, self.geprueft), daemon=True).start()
             else:
                 self._nachpruefen(nr, ton, text, self.phrasen, self.geprueft)
+        if self.stimmen is not None and len(ton) >= int(0.6 * self.rate):
+            if self.hintergrund:
+                threading.Thread(target=self._wer_spricht, args=(nr, ton), daemon=True).start()
+            else:
+                self._wer_spricht(nr, ton)
         self.phrase = np.zeros(0, np.float32)
         self.pegel, self.hypo_alt, self.hypo, self.erkannt = [], [], [], 0
         self.laut_bis, self.hypo_bis, self.hypo_text = 0, -1, ""
         self._ende_pruefen()
+
+    def _wer_spricht(self, nr, ton):
+        """Stimmfelder: wer hat diese Phrase gesprochen? Bekannte Person stellt das Einstellen auf sie ein."""
+        abdruck, stimmen = self.stimmen
+        try:
+            name, wert = stimmen.erkennen(abdruck(ton, self.rate))
+        except Exception as ex:
+            self.melden({"art": "fehler", "fehler": "Stimmabdruck: " + repr(ex)})
+            return
+        if name is None:
+            return
+        self.sprecher = name
+        self.melden({"art": "sprecher", "nr": nr, "name": name, "aehnlichkeit": wert,
+                     "bekannt": not name.startswith("unbekannt_")})
+        if not self.anpassung_fest and self.anpassung_ordner and not name.startswith("unbekannt_"):
+            from .anpassung import SprecherAnpassung
+            if name not in self._anpassungen:
+                self._anpassungen[name] = SprecherAnpassung(name, self.anpassung_ordner)
+            self.anpassung = self._anpassungen[name]
 
     def _nachpruefen(self, nr, ton, schnell_text, liste, geprueft):
         """Langsamere, genauere Erkennung der fertigen Phrase (wie die spätere Neudeutung im Gehirn).
@@ -520,6 +550,8 @@ class HoerStrom:
                  "satz_zu": satz_zu, "grenzton": ton, "nach_pause_s": round(self.stille_s, 2)}
             if angepasst:
                 m["angepasst"] = angepasst                       # gelernte Fehlhörungen dieser Person berichtigt
+            if self.sprecher:
+                m["sprecher"] = self.sprecher
             if hinterher or (self.ws is not None and not self.letztes_ende.strip()):
                 m["ueberlastet"] = True                          # Text fehlt oder ist unvollständig: nachfragen
             self.ueberlast_gemeldet = False
