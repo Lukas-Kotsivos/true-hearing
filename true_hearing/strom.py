@@ -22,7 +22,9 @@ Benutzung:
         s.hinein(stueck)
     s.schluss()
 Meldungen (dict mit "art"): wort, teil, phrase, phrase_ergaenzt, nachgeprueft, ende_erwartet, ende, ende_ergaenzt
-(ein spätes Wort nach dem Ende), weiter (doch nicht zu Ende).
+(ein spätes Wort nach dem Ende), weiter (doch nicht zu Ende), sinn_klar (ab hier kann die Antwort geplant werden),
+los (Startsignal: jetzt antworten, siehe wechsel.py), halten (Pause, aber er redet noch), ueberlastet (das Wortfeld kommt nicht hinterher, Text kommt später;
+"ende" trägt dann "ueberlastet": true, wenn der Text fehlt).
 """
 import threading
 import time
@@ -32,6 +34,7 @@ import numpy as np
 from .hirnstamm import Colliculus
 from .ohr import Schnecke
 from .signal import RATE, halbtoene
+from .wechsel import Wechsel
 
 RAHMEN = 160                      # 10 ms
 OFFENE_ENDEN = {"und", "oder", "aber", "weil", "dass", "wenn", "der", "die", "das", "den", "dem", "des", "ein", "eine",
@@ -104,6 +107,9 @@ class HoerStrom:
         self.offen_seit = 0.0                       # seit wann (gehörte Zeit) es unverändert ist
         self.vorlauf = []                           # letzte 200 ms vor dem Sprechbeginn
         self.laut_ende_s = 0.0
+        self.ueberlast_gemeldet = False
+        self.sinn_n = 0                             # bei so vielen festen Wörtern kam zuletzt "sinn_klar"
+        self.wechsel = Wechsel(self.melden, lambda: self._grenzton(self.phrase), self._wortlage)
 
     # ---------- Eingang ----------
     def hinein(self, stueck):
@@ -128,6 +134,7 @@ class HoerStrom:
             self.boden = db
         self.boden = min(db, self.boden + 0.02) if db > self.boden else 0.9 * self.boden + 0.1 * db
         laut = db > self.boden + 12
+        self.wechsel.rahmen(self.zeit_s, laut, db)
         if laut:
             self.phrase = np.concatenate([self.phrase, r])
             self.pegel.append(db)
@@ -149,6 +156,12 @@ class HoerStrom:
                 if self.ende_gemeldet and self.zeit_s - self.ende_zeit < 3.0:
                     # Er redet doch weiter: wer schon antworten wollte, hält inne (Sprecherwechsel-Reparatur)
                     self.melden({"art": "weiter", "nach_ende_s": round(self.zeit_s - self.ende_zeit, 2)})
+                elif self.wechsel.los and self.zeit_s - self.wechsel.los_zeit < 3.0:
+                    self.melden({"art": "weiter", "nach_los_s": round(self.zeit_s - self.wechsel.los_zeit, 2)})
+                if self.ende_gemeldet:
+                    self.sinn_n = 0
+                if self.wechsel.los or self.ende_gemeldet:
+                    self.wechsel.neuer_beitrag()
                 self.ende_gemeldet = False
             self._kern_pruefen()
         elif self.spricht:
@@ -190,6 +203,7 @@ class HoerStrom:
         for i in range(len(self.ws_woerter), len(fertig)):
             self.melden({"art": "wort", "wort": fertig[i], "nr": i, "gehoert_bis_s": round(m.get("gehoert_bis_s", 0), 2)})
         self.ws_woerter = fertig
+        self._sinn_pruefen(fertig)
         self.ws_text = " ".join(alle)
         if self.ende_gemeldet and not self.spricht and self.ws_text != self.letztes_ende:
             self.letztes_ende = self.ws_text                     # Nachzügler nach dem Ende
@@ -199,10 +213,28 @@ class HoerStrom:
         self.melden({"art": "teil", "text": self.ws_text, "fest": len(fertig),
                      "gehoert_bis_s": round(m.get("gehoert_bis_s", 0), 2)})
 
-    def _kern_pruefen(self):
-        """Silbenkern = Gipfel der Lautstärke (12 ms geglättet minus 120 ms), gerade überschritten."""
+    def phrasen_woerter(self):
+        return [w for p in self.phrasen for w in _woerter(p)]
+
+    def _sinn_pruefen(self, fertig):
+        """Planungsbeginn: sobald ein Stück Wortlaut abgeschlossen wirkt, darf der Planer schon anfangen
+        (Bögels 2015: etwa 0,5 s nach der entscheidenden Information). Neu gemeldet alle drei weiteren Wörter."""
+        if len(fertig) >= max(3, self.sinn_n + 3) and _rein(fertig[-1]) not in OFFENE_ENDEN:
+            self.sinn_n = len(fertig)
+            self.melden({"art": "sinn_klar", "text": " ".join(fertig), "woerter": len(fertig),
+                         "zeit_s": round(self.zeit_s, 2)})
+
+    def _wortlage(self):
+        """Für das Startsignal: bisher erkannte Wörter und ob das Wortfeld das Verstummen schon gehört hat."""
         if self.ws is not None:
-            return                                               # fortlaufend: kein Anstoßen nötig, es hört mit
+            durch = self.ws.gehoert_bis >= self.laut_ende_s + self.ws.verzoegerung_ms / 1000 - 0.05
+            return _woerter(self.ws_text), durch and not self.ws_offen
+        return self.phrasen_woerter() + list(self.hypo), self.hypo_bis >= self.laut_bis > 0
+
+    def _kern_pruefen(self):
+        """Silbenkern = Gipfel der Lautstärke (12 ms geglättet minus 120 ms), gerade überschritten.
+        Die Kerne geben den Takt des Sprechers (für das Startsignal); ohne fortlaufendes Wortfeld stoßen sie
+        außerdem die Erkennung an."""
         p = np.asarray(self.pegel[-16:], np.float32)
         if len(p) < 5:
             return
@@ -212,9 +244,10 @@ class HoerStrom:
             jetzt = self.zeit_s
             if jetzt - self.letzter_kern >= 0.09:
                 self.letzter_kern = jetzt
-                if jetzt - self.letzter_anstoss >= self.min_abstand_s:
+                self.wechsel.kern(jetzt - 0.01)
+                if self.ws is None and self.strom_fabrik is None and jetzt - self.letzter_anstoss >= self.min_abstand_s:
                     self._anstossen()
-        elif self.zeit_s - self.letzter_anstoss >= self.max_ohne_anstoss_s and len(self.phrase) > self.rate * 0.3:
+        elif self.ws is None and self.strom_fabrik is None and self.zeit_s - self.letzter_anstoss >= self.max_ohne_anstoss_s and len(self.phrase) > self.rate * 0.3:
             self._anstossen()                                    # langer Laut ohne neuen Kern (gedehnte Silbe)
 
     # ---------- Wortfeld ----------
@@ -253,6 +286,7 @@ class HoerStrom:
             self.melden({"art": "wort", "wort": self.hypo[i], "nr": i, "gehoert_bis_s": round(gehoert_bis, 2),
                          "rechen_s": round(self.uhr() - self.t_sent, 3)})
         self.erkannt = max(self.erkannt, min(stabil, len(self.hypo)))
+        self._sinn_pruefen(self.phrasen_woerter() + self.hypo[:self.erkannt])
         self.melden({"art": "teil", "text": " ".join(self.phrasen + [" ".join(self.hypo)]).strip(),
                      "fest": self.erkannt, "gehoert_bis_s": round(gehoert_bis, 2)})
 
@@ -332,9 +366,16 @@ class HoerStrom:
         """Ende des Redebeitrags: Wortlaut zu Ende (links) und Grenzton (rechts) zusammen."""
         if not self.letzte_phrase_ende or self.ende_gemeldet:
             return
-        if self.ws is not None and self.stille_s < 1.5 and \
-                self.ws.gehoert_bis < self.laut_ende_s + self.ws.verzoegerung_ms / 1000 + 0.2:
+        hinterher = self.ws is not None and \
+            self.ws.gehoert_bis < self.laut_ende_s + self.ws.verzoegerung_ms / 1000 + 0.2
+        if hinterher and self.stille_s < 1.5:
             return                                               # das Wortfeld hat das Ende noch nicht ganz gehört
+        if hinterher and self.stille_s < 6.0:
+            # Rechner überlastet (z. B. Modell lädt, Speicher lagert aus): lieber warten als leer abgeben
+            if not self.ueberlast_gemeldet:
+                self.ueberlast_gemeldet = True
+                self.melden({"art": "ueberlastet", "rueckstand_s": round(self.laut_ende_s - self.ws.gehoert_bis, 2)})
+            return
         if self.ws is not None and self.ws_offen and self.ws.gehoert_bis - self.offen_seit < 0.3 and self.stille_s < 1.2:
             return                                               # das letzte Wort kann noch wachsen
         if self.ws is not None:
@@ -349,8 +390,12 @@ class HoerStrom:
             self.ende_gemeldet = True
             self.ende_zeit = self.zeit_s
             self.letztes_ende = self.ws_text if self.ws is not None else " ".join(self.phrasen).strip()
-            self.melden({"art": "ende", "text": self.letztes_ende, "sicher": sicher,
-                         "satz_zu": satz_zu, "grenzton": ton, "nach_pause_s": round(self.stille_s, 2)})
+            m = {"art": "ende", "text": self.letztes_ende, "sicher": sicher,
+                 "satz_zu": satz_zu, "grenzton": ton, "nach_pause_s": round(self.stille_s, 2)}
+            if hinterher or (self.ws is not None and not self.letztes_ende.strip()):
+                m["ueberlastet"] = True                          # Text fehlt oder ist unvollständig: nachfragen
+            self.ueberlast_gemeldet = False
+            self.melden(m)
             self.phrasen, self.geprueft = [], set()
         elif sicher and self.stille_s < 0.02:
             self.melden({"art": "ende_erwartet", "text": " ".join(self.phrasen).strip()})
