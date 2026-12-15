@@ -6,6 +6,7 @@
   GET  /lieder      bekannte Lieder
   POST /live/start             fortlaufendes Hören beginnen -> {"id": ..}
   POST /live/<id>              Ton-Stück (16 kHz, 16 bit, mono, roh) -> neue Meldungen (Wörter, Phrasen, Ende)
+  POST /live/<id>/spricht      {"an": true|false}: Anima spricht gerade (Meldungen "dazwischen", "rueckmeldung")
   POST /live/<id>/ende         Schluss: restliche Meldungen + Auswertung beider Hälften der ganzen Aufnahme
 Start: python3 -m true_hearing.dienst   (Port über TRUE_HEARING_PORT)"""
 import json, os, subprocess, threading, time, uuid
@@ -131,6 +132,13 @@ class Anfrage(BaseHTTPRequestHandler):
             if not e:
                 return self._senden(404, {"fehler": "unbekannte Sitzung"})
             n = int(self.headers.get("Content-Length", 0))
+            if len(teile) > 3 and teile[3] == "spricht":
+                try:
+                    an = bool(json.loads(self.rfile.read(n) or b"{}").get("an"))
+                except ValueError:
+                    return self._senden(400, {"fehler": "JSON {\"an\": true|false} erwartet"})
+                e["strom"].selbst_spricht(an)
+                return self._senden(200, {"meldungen": live_neu(e)})
             if n:
                 x = np.frombuffer(self.rfile.read(n), dtype=np.int16).astype(np.float32) / 32768.0
                 e["ton"].append(x)

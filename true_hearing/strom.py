@@ -23,7 +23,8 @@ Benutzung:
     s.schluss()
 Meldungen (dict mit "art"): wort, teil, phrase, phrase_ergaenzt, nachgeprueft, ende_erwartet, ende, ende_ergaenzt
 (ein spätes Wort nach dem Ende), weiter (doch nicht zu Ende), sinn_klar (ab hier kann die Antwort geplant werden),
-bereit (Ton sagt Ende: Antwort bereitlegen), los (Ton und Wortlaut: jetzt antworten, siehe wechsel.py), halten (Pause, aber er redet noch), ueberlastet (das Wortfeld kommt nicht hinterher, Text kommt später;
+bereit (Ton sagt Ende: Antwort bereitlegen), los (Ton und Wortlaut: jetzt antworten, siehe wechsel.py), dazwischen / rueckmeldung (während Anima spricht,
+siehe selbst_spricht), halten (Pause, aber er redet noch), ueberlastet (das Wortfeld kommt nicht hinterher, Text kommt später;
 "ende" trägt dann "ueberlastet": true, wenn der Text fehlt).
 """
 import threading
@@ -110,6 +111,9 @@ class HoerStrom:
         self.ws_start = 0.0
         self.ueberlast_gemeldet = False
         self.sinn_n = 0                             # bei so vielen festen Wörtern kam zuletzt "sinn_klar"
+        self.selbst = False                         # Anima spricht gerade selbst
+        self.ueber_seit, self.ueber_laut, self.ueber_still = None, 0.0, 0.0
+        self.dazwischen_gemeldet = False
         self.wechsel = Wechsel(self.melden, lambda: self._grenzton(self.phrase), self._wortlage)
 
     # ---------- Eingang ----------
@@ -136,6 +140,8 @@ class HoerStrom:
         self.boden = min(db, self.boden + 0.02) if db > self.boden else 0.9 * self.boden + 0.1 * db
         laut = db > self.boden + 12
         self.wechsel.rahmen(self.zeit_s, laut, db)
+        if self.selbst:
+            self._ueberlappung(db)
         if laut:
             self.phrase = np.concatenate([self.phrase, r])
             self.pegel.append(db)
@@ -216,6 +222,34 @@ class HoerStrom:
         self.hypo = alle
         self.melden({"art": "teil", "text": self.ws_text, "fest": len(fertig),
                      "gehoert_bis_s": round(m.get("gehoert_bis_s", 0), 2)})
+
+    # ---------- Selbst sprechen (Überlappung) ----------
+    def selbst_spricht(self, an):
+        """Anima spricht (an) oder hat aufgehört. Wie beim Menschen bleibt das Ohr dabei offen: redet der andere
+        dazwischen, hört man innerhalb von 1 bis 3 Silben auf (Schegloff 2000); kurzes "mhm" ist nur Rückmeldung
+        (Ward und Tsukahara 2000). Die eigene Stimme rechnet der Browser heraus (Echo-Unterdrückung)."""
+        self.selbst = bool(an)
+        self.ueber_seit, self.ueber_laut, self.ueber_still = None, 0.0, 0.0
+        self.dazwischen_gemeldet = False
+
+    def _ueberlappung(self, db):
+        schritt = RAHMEN / self.rate
+        laut = db > self.boden + 15                              # höhere Schwelle: Reste der eigenen Stimme
+        if laut:
+            if self.ueber_seit is None:
+                self.ueber_seit, self.ueber_laut = self.zeit_s, 0.0
+            self.ueber_laut += schritt
+            self.ueber_still = 0.0
+            grenze = max(0.35, 2 * self.wechsel.takt)            # etwa zwei Silben des Sprechers
+            if not self.dazwischen_gemeldet and self.ueber_laut >= grenze:
+                self.dazwischen_gemeldet = True
+                self.melden({"art": "dazwischen", "seit_s": round(self.zeit_s - self.ueber_seit, 2)})
+        elif self.ueber_seit is not None:
+            self.ueber_still += schritt
+            if self.ueber_still >= 0.2:
+                if not self.dazwischen_gemeldet and self.ueber_laut >= 0.08:
+                    self.melden({"art": "rueckmeldung", "dauer_s": round(self.ueber_laut, 2)})
+                self.ueber_seit, self.ueber_laut = None, 0.0
 
     def _ws_bis(self):
         """Bis wohin (gehörte Zeit seit Beginn) das fortlaufende Wortfeld schon gehört hat."""

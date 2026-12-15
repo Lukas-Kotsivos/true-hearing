@@ -86,5 +86,30 @@ class TestStromFortlaufend(unittest.TestCase):
         self.assertLess(arten.index("los"), arten.index("ende"))
 
 
+class TestUeberlappung(unittest.TestCase):
+    def _lauf(self, stimm_s):
+        m = []
+        s = HoerStrom(schnell=schein, melden=m.append, hintergrund=False)
+        rausch = lambda n: np.random.default_rng(3).standard_normal(n).astype(np.float32) * 0.001
+        s.hinein(rausch(R))                                   # Grundrauschen lernen
+        s.selbst_spricht(True)
+        teile = [silbe(0.18) * 4 for _ in range(int(stimm_s / 0.18))]
+        y = np.concatenate(teile + [np.zeros(int(0.5 * R), np.float32)])
+        y = y + rausch(len(y))
+        for i in range(0, len(y), 320):
+            s.hinein(y[i:i + 320])
+        return [x["art"] for x in m]
+
+    def test_dazwischen_bei_laengerem_reden(self):
+        arten = self._lauf(1.0)
+        self.assertIn("dazwischen", arten)
+        self.assertNotIn("rueckmeldung", arten)
+
+    def test_kurzes_mhm_ist_rueckmeldung(self):
+        arten = self._lauf(0.18)
+        self.assertIn("rueckmeldung", arten)
+        self.assertNotIn("dazwischen", arten)
+
+
 if __name__ == "__main__":
     unittest.main()
