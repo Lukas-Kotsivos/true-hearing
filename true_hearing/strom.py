@@ -344,7 +344,10 @@ class HoerStrom:
         dazwischen, hört man innerhalb von 1 bis 3 Silben auf (Schegloff 2000); kurzes "mhm" ist nur Rückmeldung
         (Ward und Tsukahara 2000). Die eigene Stimme rechnet der Browser heraus (Echo-Unterdrückung)."""
         if not an and self.selbst and not self.dazwischen_gemeldet and not self.spricht:
-            self.phrasen, self.geprueft, self.letzte_phrase_ende = [], set(), None   # Rückmeldungen verwerfen
+            gesagt = len(_woerter(self.ws_text)) if self.ws is not None else sum(len(_woerter(x)) for x in self.phrasen)
+            if gesagt <= 2:                                      # nur "mhm", "ja genau": Rückmeldungen verwerfen
+                self.phrasen, self.geprueft, self.letzte_phrase_ende = [], set(), None
+            # mehr Worte: er hat wirklich etwas gesagt (leise oder ohne "dazwischen"), das geht nicht verloren
         if an and text:
             self.eigen_text = (self.eigen_text + " " + text).strip()[-2000:] if self.selbst else text
         if not an and self.selbst:
