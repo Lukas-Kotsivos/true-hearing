@@ -655,7 +655,12 @@ class HoerStrom:
         if not sicher:
             return
         from .adressat import SELBST
-        if name != SELBST and b not in self.eigen_beitraege:
+        # Eine unbekannte Stimme zählt erst als weitere Person, wenn sie mindestens zweimal und in längeren
+        # Stücken (ab 1,5 s) auftaucht: kurze Stücke wie "Hallo" geben unsichere Abdrücke, und eine heisere Stimme
+        # zerfiel im Livetest 16.12. in mehrere "Unbekannte" (dann hieß es "3 Stimmen im Raum" und sie schwieg)
+        zaehlt = not name.startswith("unbekannt_") or (
+            len(ton) >= int(1.5 * self.rate) and stimmen.anzahl(name) >= 2)
+        if name != SELBST and b not in self.eigen_beitraege and zaehlt:
             if name not in self.stimmen_zeit:
                 self.neu_im_beitrag.setdefault(b, set()).add(name)  # zählt erst sicher, wenn es nicht ihr Echo war
             self.stimmen_zeit[name] = self.zeit_s

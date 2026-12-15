@@ -178,5 +178,15 @@ class Stimmen:
                     json.dump({"name": name, "anzahl": n + 1, "abdruck": self.bekannt[name][0].round(5).tolist()}, f)
         return True
 
+    def anzahl(self, name):
+        """Wie oft wurde diese Stimme schon gehört (bekannt: Lernbeispiele, unbekannt: Stücke in der Sitzung)?"""
+        with self.sperre:
+            if name in self.bekannt:
+                return self.bekannt[name][1]
+            if name.startswith("unbekannt_"):
+                k = int(name.split("_")[1]) - 1
+                return self.unbekannt[k][1] if 0 <= k < len(self.unbekannt) else 0
+        return 0
+
     def namen(self):
         return {n: c for n, (_, c) in self.bekannt.items()}
