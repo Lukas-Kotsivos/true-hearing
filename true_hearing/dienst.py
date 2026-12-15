@@ -95,7 +95,25 @@ def live_start(sprecher=None):
 def live_neu(e):
     neu = e["meldungen"][e["gelesen"]:]
     e["gelesen"] += len(neu)
+    _protokoll(e, neu)
     return neu
+
+
+def _protokoll(e, neu):
+    """Hörprotokoll auf dem eigenen Rechner (laufzeit/hoerprotokoll-JJJJMMTT.jsonl), um Fehler im Livebetrieb
+    nachvollziehen zu können. Ohne Wortmeldungen und Zwischenstände, nur die Ereignisse; abschaltbar mit
+    TRUE_HEARING_PROTOKOLL=aus."""
+    if not neu or os.environ.get("TRUE_HEARING_PROTOKOLL", "") == "aus":
+        return
+    weg = {"wort", "teil"}
+    try:
+        with open(os.path.join(LAUFZEIT, time.strftime("hoerprotokoll-%Y%m%d.jsonl")), "a", encoding="utf-8") as f:
+            for m in neu:
+                if m.get("art") not in weg:
+                    f.write(json.dumps(dict(_json(m), uhr=time.strftime("%H:%M:%S"), sitzung=e.get("id", "")[:6]),
+                                       ensure_ascii=False) + "\n")
+    except (OSError, TypeError, ValueError):
+        pass
 SPERRE = threading.Lock()
 
 
@@ -184,6 +202,7 @@ class Anfrage(BaseHTTPRequestHandler):
                 except (ValueError, AttributeError):
                     return self._senden(400, {"fehler": "JSON {\"an\": true|false} erwartet"})
                 e["strom"].selbst_spricht(an, text if isinstance(text, str) else None)
+                _protokoll(e, [{"art": "_spricht", "an": an, "text": (text or "")[:80] if isinstance(text, str) else ""}])
                 return self._senden(200, {"meldungen": live_neu(e)})
             if len(teile) > 3 and teile[3] == "eigenton":
                 try:
