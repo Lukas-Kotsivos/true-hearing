@@ -12,6 +12,8 @@
                                "dazwischen", "rueckmeldung"; mit text erkennt das Ohr ihr eigenes Echo: "eigen")
   POST /live/<id>/eigenton?ab_s=0  abgespielter eigener Ton (pcm16, 16 kHz, mono), ab_s = Abspielbeginn ab jetzt:
                                Bezug, um ihr Echo im Mikrofon nicht als Dazwischenreden zu zählen
+  POST /live/<id>/formen?...   dasselbe als Glied der Kette: Anschluss ans vorige Stück hält das Ohr selbst,
+                               das Ergebnis ist zugleich ihre Efferenzkopie (eigenton, ab_s wie dort)
   POST /formen?text=..&fokus=..&lage_von=..&spann_von=..&lage_bis=..&spann_bis=..&f0_an=..&db_an=..&staerke=..
                                Kleinhirn-Stufe fürs Sprechen: Stück (pcm16) nachformen, Endzustand in X-Ende-F0/X-Ende-DB
   POST /live/<id>/blick        {"auf_mich": true|false|null}: Kamera, sieht die Person sie an (später)
@@ -149,6 +151,46 @@ class Anfrage(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b)
 
+    def _formen(self, q, e):
+        """Kleinhirn-Stufe: vertontes Stück (pcm16 16 kHz) nachformen -> pcm16, Endzustand in Kopfzeilen.
+        Mit Sitzung e (POST /live/<id>/formen) ist sie ein Glied der Kette wie beim Menschen: den Zustand des vorigen
+        Stücks (Lage, Lautstärke, Tonhöhe am Ende) hält das Ohr selbst, und das geformte Stück ist zugleich die
+        Efferenzkopie fürs Ohr (wie /eigenton), damit ihr Echo nicht als Dazwischenreden zählt."""
+        from . import kleinhirn
+        zahl = lambda k, d=None: float(q[k][0]) if k in q and q[k][0] not in ("", "null", "None") else d
+        n = int(self.headers.get("Content-Length", 0))
+        roh = self.rfile.read(n) if n else b""
+        ton = np.frombuffer(roh[: len(roh) // 2 * 2], dtype=np.int16).astype(np.float32) / 32768.0
+        von = (zahl("lage_von", 0.0), zahl("spann_von", 1.0))
+        bis = (zahl("lage_bis", von[0]), zahl("spann_bis", von[1]))
+        an = (zahl("f0_an"), zahl("db_an"), zahl("f0_mitte"), zahl("db_mitte")) if "f0_an" in q or "db_an" in q else None
+        if "plan" in q and q["plan"][0]:
+            an = json.loads(q["plan"][0])      # Sprechplan aus der Kopfzeile X-Plan des vorigen Stücks
+        if e is not None and an is None:
+            kh = e.get("kh")
+            # gleicher Redebeitrag von ihr: an das vorige Stück anschließen; nach einer Pause neu ansetzen
+            if kh and time.monotonic() - kh["zeit"] < float(q.get("neu_nach_s", ["2.5"])[0]) + kh["dauer"]:
+                an = kh["zustand"]
+        if len(ton) > 16000 * 0.5:
+            ton = kleinhirn.pausen_kuerzen(kleinhirn.stille_kuerzen(ton, 16000), 16000)
+        aus, info = kleinhirn.formen(ton, 16000, (q.get("text") or [""])[0], (q.get("fokus") or [None])[0],
+                                     von, bis, an, zahl("staerke", 1.0))
+        if e is not None:
+            e["kh"] = {"zustand": {k: v for k, v in info.items() if k not in ("fokus_s", "kerne")},
+                       "zeit": time.monotonic(), "dauer": len(aus) / 16000}
+            if q.get("eigenton", ["1"])[0] != "0":
+                e["strom"].eigenton(aus, zahl("ab_s", 0.0))
+        b = (np.clip(aus, -1, 1) * 32767).astype(np.int16).tobytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Length", str(len(b)))
+        for k in ("ende_f0", "ende_db", "mitte_f0", "mitte_db"):
+            self.send_header("X-" + k.replace("_", "-").title(), str(info.get(k)))
+        self.send_header("X-Fokus-S", json.dumps(info["fokus_s"]))
+        self.send_header("X-Plan", json.dumps({k: v for k, v in info.items() if k not in ("fokus_s", "kerne")}))
+        self.end_headers()
+        self.wfile.write(b)
+
     def do_GET(self):
         if self.path in ("/", "/index.html"):
             with open(SEITE, "rb") as f:
@@ -181,28 +223,7 @@ class Anfrage(BaseHTTPRequestHandler):
             n_gut = sum(STIMMEN.anlernen(name, ABDRUCK(x)) for x in stuecke if len(x) >= 16000)
             return self._senden(200, {"name": name, "stuecke": n_gut, "stimmen": STIMMEN.namen()})
         if url.path == "/formen":
-            # Kleinhirn-Stufe: vertontes Stück (pcm16 16 kHz) nachformen -> pcm16, Endzustand in Kopfzeilen
-            from . import kleinhirn
-            q = parse_qs(url.query)
-            zahl = lambda k, d=None: float(q[k][0]) if k in q and q[k][0] not in ("", "null") else d
-            n = int(self.headers.get("Content-Length", 0))
-            roh = self.rfile.read(n) if n else b""
-            ton = np.frombuffer(roh[: len(roh) // 2 * 2], dtype=np.int16).astype(np.float32) / 32768.0
-            von = (zahl("lage_von", 0.0), zahl("spann_von", 1.0))
-            bis = (zahl("lage_bis", von[0]), zahl("spann_bis", von[1]))
-            an = (zahl("f0_an"), zahl("db_an")) if "f0_an" in q or "db_an" in q else None
-            aus, info = kleinhirn.formen(ton, 16000, (q.get("text") or [""])[0], (q.get("fokus") or [None])[0],
-                                         von, bis, an, zahl("staerke", 1.0))
-            b = (np.clip(aus, -1, 1) * 32767).astype(np.int16).tobytes()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/octet-stream")
-            self.send_header("Content-Length", str(len(b)))
-            self.send_header("X-Ende-F0", str(info["ende_f0"]))
-            self.send_header("X-Ende-DB", str(info["ende_db"]))
-            self.send_header("X-Fokus-S", json.dumps(info["fokus_s"]))
-            self.end_headers()
-            self.wfile.write(b)
-            return
+            return self._formen(parse_qs(url.query), None)
         if url.path == "/live/start":
             k = live_start((parse_qs(url.query).get("sprecher") or [None])[0])
             if not k:
@@ -229,6 +250,8 @@ class Anfrage(BaseHTTPRequestHandler):
                 e["strom"].selbst_spricht(an, text if isinstance(text, str) else None)
                 _protokoll(e, [{"art": "_spricht", "an": an, "text": (text or "")[:80] if isinstance(text, str) else ""}])
                 return self._senden(200, {"meldungen": live_neu(e)})
+            if len(teile) > 3 and teile[3] == "formen":
+                return self._formen(parse_qs(url.query), e)
             if len(teile) > 3 and teile[3] == "eigenton":
                 try:
                     ab = float((parse_qs(url.query).get("ab_s") or ["0"])[0])

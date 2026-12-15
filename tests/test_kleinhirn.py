@@ -43,9 +43,23 @@ class TestKleinhirn(unittest.TestCase):
 
     def test_naht_gleicht_anfang_an(self):
         y = silben(f0=200.0)
-        aus, _ = kleinhirn.formen(y, R, "a b c", anschluss=(230.0, None))
-        self.assertLess(abs(12 * np.log2(f0_bei(aus, 0.06) / 230.0)), 1.2)
+        aus, _ = kleinhirn.formen(y, R, "a b c", anschluss=(300.0, None), tempo_an=False)
+        # 7 Halbtöne Sprung -> bleibt nur der natürliche Neuansatz übrig
+        self.assertLess(abs(12 * np.log2(f0_bei(aus, 0.03) / 300.0)), kleinhirn.NEUANSATZ_FREI + 0.8)
         self.assertLess(abs(12 * np.log2(f0_bei(aus, 1.14) / f0_bei(y, 1.14))), 0.5)    # später unverändert
+
+    def test_plan_fuehrt_grundlinie_weiter(self):
+        erstes, plan = kleinhirn.formen(silben(f0=220.0), R, "das ist ein satz", tempo_an=False)
+        hoch = silben(f0=330.0)                      # neues Stück springt 7 Halbtöne nach oben
+        aus, plan2 = kleinhirn.formen(hoch, R, "und noch mehr", anschluss=plan, tempo_an=False)
+        self.assertLess(f0_bei(aus, 0.6), f0_bei(hoch, 0.6) * 2 ** (-4 / 12))    # auf die Grundlinie geholt
+        self.assertIn("grund_ht", plan2)
+
+    def test_tempo_zu_langsam_wird_gestrafft(self):
+        y = silben()                                 # 6 Silben in etwa 1,2 s
+        aus, info = kleinhirn.formen(y, R, "a b")    # Text sagt 2 Silben -> sehr gedehnt
+        self.assertLess(len(aus), len(y) * 0.8)
+        self.assertLess(info["dehnung"], 1.0)
 
 
 if __name__ == "__main__":
