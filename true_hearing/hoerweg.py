@@ -168,7 +168,7 @@ class Hoerweg:
         return {"text_mit_ton": mit_ton or None, "satzart": satzart, "satzart_aus": quelle,
                 "nur_am_ton_erkannt": satzart == "frage" and quelle == "tonfall",
                 "art": art, "lied": lied.get("erkannt") or lied.get("vermutung"),
-                "lied_aus": None if not lied.get("kandidaten") else
+                "lied_aus": None if not (lied.get("erkannt") or lied.get("vermutung")) else
                 ("melodie und worte" if lied["kandidaten"][0].get("text") and lied["kandidaten"][0]["melodie"] > 0.3
                  else "worte" if lied["kandidaten"][0].get("text") else "melodie"),
                 "stimmung": {"erregung": b["erregung"], "lebhaft": b["lebhaft"]}}
