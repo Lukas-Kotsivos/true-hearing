@@ -18,8 +18,11 @@ import threading
 import numpy as np
 
 RATE = 16000
-SCHWELLE_BEKANNT = 0.55             # Ähnlichkeit (Kosinus), ab der eine Stimme als dieselbe Person gilt
-SCHWELLE_UNBEKANNT = 0.6            # unbekannte Stimmen zusammenfassen
+# Gemessen 15.12. (PC, WeSpeaker ResNet34, je Phrase 1-4 s): gleiche Person 0,69-0,81 (im Rauschen ab 0,55),
+# andere Frau gegen sie 0,52-0,62. Darum: ab 0,68 sicher, 0,55-0,68 nur Vermutung ("sicher": False).
+SCHWELLE_SICHER = 0.68              # Ähnlichkeit (Kosinus), ab der eine Stimme sicher dieselbe Person ist
+SCHWELLE_BEKANNT = 0.55             # darunter nie diese Person; dazwischen nur Vermutung
+SCHWELLE_UNBEKANNT = 0.68           # unbekannte Stimmen zusammenfassen
 
 
 def _mel(n_mels=80, n_fft=512, rate=RATE, fmin=20.0, fmax=None):
@@ -105,8 +108,18 @@ class Stimmen:
                 except (OSError, ValueError, KeyError):
                     continue
 
+    @staticmethod
+    def sicher(name, wert):
+        """Ist die Zuordnung sicher? Unbekannte gelten als sicher unbekannt, wenn niemand Bekanntes nahe kommt."""
+        if name is None:
+            return False
+        if name.startswith("unbekannt_"):
+            return True
+        return wert >= SCHWELLE_SICHER
+
     def erkennen(self, v):
-        """-> (name, aehnlichkeit). name: bekannte Person, "unbekannt_k" oder None ohne Abdruck."""
+        """-> (name, aehnlichkeit). name: bekannte Person, "unbekannt_k" oder None ohne Abdruck.
+        Zwischen SCHWELLE_BEKANNT und SCHWELLE_SICHER ist name nur eine Vermutung (siehe sicher())."""
         if v is None:
             return None, 0.0
         with self.sperre:

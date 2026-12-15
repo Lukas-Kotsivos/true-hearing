@@ -24,7 +24,8 @@ Benutzung:
 Meldungen (dict mit "art"): wort, teil, phrase, phrase_ergaenzt, nachgeprueft, ende_erwartet, ende, ende_ergaenzt
 (ein spätes Wort nach dem Ende), weiter (doch nicht zu Ende), sinn_klar (ab hier kann die Antwort geplant werden),
 bereit (Ton sagt Ende: Antwort bereitlegen), gefuehl {valenz, erregung, bestimmtheit} je 0 bis 1 kurz nach "ende" (Tonfall, siehe gefuehlston.py),
-sprecher (wer die Phrase gesprochen hat, Stimmabdruck; "ende" trägt dann auch "sprecher").
+sprecher (wer die Phrase gesprochen hat, Stimmabdruck, mit "sicher"; "ende" trägt "sprecher"/"sprecher_sicher",
+rechnet der Abdruck noch, "sprecher_folgt" und danach "sprecher" mit "nachtrag": True).
 ende/ende_ergaenzt tragen bei Versprechern "bereinigt", "korrekturen" und "fueller" (siehe reparatur.py).
 los (Ton und Wortlaut: jetzt antworten, siehe wechsel.py), dazwischen / rueckmeldung (während Anima spricht,
 siehe selbst_spricht), halten (Pause, aber er redet noch), ueberlastet (das Wortfeld kommt nicht hinterher, Text kommt später;
@@ -133,7 +134,10 @@ class HoerStrom:
         self.laut_ende_s = 0.0
         self.ws_start = 0.0
         self.letztes_ende_roh = ""
-        self.sprecher = None                        # wer zuletzt gesprochen hat (Stimmabdruck)
+        self.sprecher = None                        # wer zuletzt sicher erkannt gesprochen hat (Stimmabdruck)
+        self.beitrag_zahl = 0                       # laufende Nummer des Redebeitrags (steigt mit jedem "ende")
+        self.sprecher_je_beitrag = {}               # beitrag -> (name, aehnlichkeit, sicher), beste Phrase
+        self.sprecher_offen = {}                    # beitrag -> so viele Stimmabdrücke laufen noch
         self.beitrag_ton = []                       # Ton aller Phrasen des laufenden Redebeitrags
         self.ueberlast_gemeldet = False
         self.sinn_n = 0                             # bei so vielen festen Wörtern kam zuletzt "sinn_klar"
@@ -448,15 +452,19 @@ class HoerStrom:
             self.beitrag_ton.append(ton)
         if self.stimmen is not None and len(ton) >= int(0.6 * self.rate):
             if self.hintergrund:
-                threading.Thread(target=self._wer_spricht, args=(nr, ton), daemon=True).start()
+                b = self.beitrag_zahl
+                self.sprecher_offen[b] = self.sprecher_offen.get(b, 0) + 1
+                threading.Thread(target=self._wer_spricht, args=(nr, ton, b), daemon=True).start()
             else:
-                self._wer_spricht(nr, ton)
+                b = self.beitrag_zahl
+                self.sprecher_offen[b] = self.sprecher_offen.get(b, 0) + 1
+                self._wer_spricht(nr, ton, b)
         self.phrase = np.zeros(0, np.float32)
         self.pegel, self.hypo_alt, self.hypo, self.erkannt = [], [], [], 0
         self.laut_bis, self.hypo_bis, self.hypo_text = 0, -1, ""
         self._ende_pruefen()
 
-    def _gefuehl_hoeren(self, ton):
+    def _gefuehl_hoeren(self, ton, b=None):
         """Tonfall des ganzen Redebeitrags bewerten (rechte Hörrinde, Mandelkern): kommt kurz nach "ende"."""
         try:
             g = self.gefuehl(ton, self.rate)
@@ -464,21 +472,33 @@ class HoerStrom:
             self.melden({"art": "fehler", "fehler": "Gefühl: " + repr(ex)})
             return
         if g:
-            self.melden(dict({"art": "gefuehl", "sprecher": self.sprecher}, **g))
+            wer = self.sprecher_je_beitrag.get(b)
+            self.melden(dict({"art": "gefuehl", "sprecher": wer[0] if wer else None,
+                              "sprecher_sicher": bool(wer and wer[2])}, **g))
 
-    def _wer_spricht(self, nr, ton):
-        """Stimmfelder: wer hat diese Phrase gesprochen? Bekannte Person stellt das Einstellen auf sie ein."""
+    def _wer_spricht(self, nr, ton, b=0):
+        """Stimmfelder: wer hat diese Phrase gesprochen? Bekannte Person stellt das Einstellen auf sie ein.
+        Nur eine sichere Zuordnung gilt; zwischen den Schwellen ist es eine Vermutung ("sicher": False).
+        Kam das "ende" des Redebeitrags schon, trägt die Meldung "nachtrag": True (das "ende" hatte "sprecher_folgt")."""
         abdruck, stimmen = self.stimmen
         try:
             name, wert = stimmen.erkennen(abdruck(ton, self.rate))
         except Exception as ex:
             self.melden({"art": "fehler", "fehler": "Stimmabdruck: " + repr(ex)})
-            return
+            name, wert = None, 0.0
+        finally:
+            self.sprecher_offen[b] = max(0, self.sprecher_offen.get(b, 1) - 1)
         if name is None:
             return
+        sicher = stimmen.sicher(name, wert)
+        alt = self.sprecher_je_beitrag.get(b)
+        if alt is None or (sicher, wert) > (alt[2], alt[1]):
+            self.sprecher_je_beitrag[b] = (name, wert, sicher)
+        self.melden({"art": "sprecher", "nr": nr, "name": name, "aehnlichkeit": wert, "sicher": sicher,
+                     "bekannt": not name.startswith("unbekannt_"), "nachtrag": b < self.beitrag_zahl})
+        if not sicher:
+            return
         self.sprecher = name
-        self.melden({"art": "sprecher", "nr": nr, "name": name, "aehnlichkeit": wert,
-                     "bekannt": not name.startswith("unbekannt_")})
         if not self.anpassung_fest and self.anpassung_ordner and not name.startswith("unbekannt_"):
             from .anpassung import SprecherAnpassung
             if name not in self._anpassungen:
@@ -565,8 +585,12 @@ class HoerStrom:
                  "satz_zu": satz_zu, "grenzton": ton, "nach_pause_s": round(self.stille_s, 2)}
             if angepasst:
                 m["angepasst"] = angepasst                       # gelernte Fehlhörungen dieser Person berichtigt
-            if self.sprecher:
-                m["sprecher"] = self.sprecher
+            b = self.beitrag_zahl
+            wer = self.sprecher_je_beitrag.get(b)
+            if wer:
+                m["sprecher"], m["sprecher_sicher"] = wer[0], wer[2]
+            elif self.sprecher_offen.get(b):
+                m["sprecher_folgt"] = True                       # Stimmabdruck rechnet noch: "sprecher" mit nachtrag folgt
             if hinterher or (self.ws is not None and not self.letztes_ende.strip()):
                 m["ueberlastet"] = True                          # Text fehlt oder ist unvollständig: nachfragen
             self.ueberlast_gemeldet = False
@@ -574,10 +598,13 @@ class HoerStrom:
             if self.gefuehl is not None and self.beitrag_ton:
                 ton_b, self.beitrag_ton = np.concatenate(self.beitrag_ton)[-self.rate * 20:], []
                 if self.hintergrund:
-                    threading.Thread(target=self._gefuehl_hoeren, args=(ton_b,), daemon=True).start()
+                    threading.Thread(target=self._gefuehl_hoeren, args=(ton_b, b), daemon=True).start()
                 else:
-                    self._gefuehl_hoeren(ton_b)
+                    self._gefuehl_hoeren(ton_b, b)
             self.phrasen, self.geprueft = [], set()
+            self.beitrag_zahl += 1
+            for alt in [k for k in self.sprecher_je_beitrag if k < self.beitrag_zahl - 20]:
+                self.sprecher_je_beitrag.pop(alt, None)
         elif sicher and self.stille_s < 0.02:
             self.melden({"art": "ende_erwartet", "text": " ".join(self.phrasen).strip()})
 

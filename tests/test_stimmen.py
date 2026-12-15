@@ -29,6 +29,19 @@ class TestStimmen(unittest.TestCase):
             self.assertEqual(s.erkennen(einheit(anna + 0.2 * einheit(rng.standard_normal(256))))[0], "unbekannt_1")
             self.assertEqual(Stimmen(d).erkennen(lukas)[0], "lukas")        # bleibt gespeichert
 
+    def test_nur_vermutung_zwischen_den_schwellen(self):
+        rng = np.random.default_rng(2)
+        lukas = einheit(rng.standard_normal(256))
+        quer = einheit(rng.standard_normal(256))
+        quer = einheit(quer - (quer @ lukas) * lukas)
+        s = Stimmen()
+        s.anlernen("lukas", lukas)
+        name, wert = s.erkennen(einheit(0.6 * lukas + 0.8 * quer))       # Ähnlichkeit 0,6
+        self.assertEqual(name, "lukas")
+        self.assertFalse(Stimmen.sicher(name, wert))
+        name, wert = s.erkennen(einheit(0.9 * lukas + 0.436 * quer))
+        self.assertTrue(Stimmen.sicher(name, wert))
+
 
 if __name__ == "__main__":
     unittest.main()
