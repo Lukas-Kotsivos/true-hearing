@@ -163,7 +163,8 @@ class TestUeberlappung(unittest.TestCase):
         y = echo + rausch(len(echo))
         if er_redet:
             er = np.concatenate([silbe(0.2, 220.0) * 30 for _ in range(6)])
-            y[int(1.5 * R):int(1.5 * R) + len(er)] += er
+            ab = int(max(1.5, verz + 1.0) * R)                  # er redet, wenn ihr Echo schon läuft
+            y[ab:ab + len(er)] += er[: len(y) - ab]
         for i in range(0, len(y), 320):
             s.hinein(y[i:i + 320])
         return [x["art"] for x in m]

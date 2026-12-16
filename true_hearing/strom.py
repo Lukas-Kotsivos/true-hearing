@@ -178,6 +178,7 @@ class HoerStrom:
     # ---------- Eingang ----------
     def hinein(self, stueck):
         x = np.asarray(stueck, np.float32).ravel()
+        self._wand = None                                        # während der Verarbeitung keine Zwischenuhr
         self.rest = np.concatenate([self.rest, x])
         n = len(self.rest) // RAHMEN
         if n == 0:
@@ -185,6 +186,7 @@ class HoerStrom:
         rahmen, self.rest = self.rest[: n * RAHMEN].reshape(n, RAHMEN), self.rest[n * RAHMEN:]
         for r in rahmen:
             self._rahmen(r)
+        self._wand = (time.monotonic(), self.zeit_s + len(self.rest) / self.rate)
 
     def _rahmen(self, r):
         self.zeit_s += RAHMEN / self.rate
@@ -378,10 +380,17 @@ class HoerStrom:
         betont = np.diff(fr, axis=1, prepend=fr[:, :1])
         dbs = 10 * np.log10(np.mean(betont ** 2, axis=1) + 1e-10)
         schritt = RAHMEN / self.rate
-        ab = self.zeit_s + float(ab_s)
+        # Die gehörte Zeit springt in Mikrofon-Stücken (0,1 bis 0,5 s); die Seite meldet ab_s ab ihrem "jetzt".
+        # Zwischen zwei Stücken mit der Wanduhr weiterzählen, sonst liegen die Pakete um bis zu ein Stück versetzt.
+        jetzt = self.zeit_s
+        wand = getattr(self, "_wand", None)
+        if wand is not None:
+            jetzt = wand[1] + min(1.0, max(0.0, time.monotonic() - wand[0]))
+        ab = jetzt + float(ab_s)
         if self.ref_db is None or ab > self.ref_ab + len(self.ref_db) * schritt + 5.0:
             self.ref_db, self.ref_ab = dbs, ab
-            self.echo_mic, self.echo_ref, self.echo_d, self.echo_g = [], [], None, None
+            # neue Äußerung: Messfenster leeren, die gelernte Verzögerung und Dämpfung bleiben (Raum, Lautsprecher)
+            self.echo_mic, self.echo_ref = [], []
             return
         start = int(round((ab - self.ref_ab) / schritt))
         if start < 0:
@@ -416,7 +425,7 @@ class HoerStrom:
             self._echo_einmessen()
         if self.echo_d is None:
             return None if fenster.max() <= -60 else float("inf")
-        lo, hi = max(0, self.echo_d - 2), min(len(fenster) - 1, self.echo_d + 2)
+        lo, hi = max(0, self.echo_d - 5), min(len(fenster) - 1, self.echo_d + 5)   # ±50 ms Spiel
         return float(fenster[lo:hi + 1].max()) + self.echo_g
 
     def _echo_einmessen(self):
@@ -433,6 +442,10 @@ class HoerStrom:
         d = int(np.argmax(korr))
         if korr[d] < 0.3:
             return
+        alt = getattr(self, "echo_korr", None)
+        if self.echo_d is not None and alt is not None and d != self.echo_d and korr[d] < korr[self.echo_d] + 0.1:
+            d = self.echo_d                                      # bewährte Verzögerung behalten, nicht springen
+        self.echo_korr = korr
         beide = (rf[:, d] > -60) & (m > boden + 6)
         if beide.sum() < 10:
             return
@@ -443,7 +456,7 @@ class HoerStrom:
         erwartet = self._echo_erwartet(db)
         laut = db > self.boden + 15 and self.rahmen_stimmhaft    # höhere Schwelle; Husten/Räuspern zählt nicht
         if erwartet is not None:
-            laut = laut and db > erwartet + 8                    # nur, was ihr eigenes Echo deutlich übersteigt
+            laut = laut and db > erwartet + 10                   # nur, was ihr eigenes Echo deutlich übersteigt (Probe 4: Echo-Reste bis +12 dB bei schlechter Ausrichtung)
         if laut:
             if self.ueber_seit is None:
                 self.ueber_seit, self.ueber_laut = self.zeit_s, 0.0
