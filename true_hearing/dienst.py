@@ -8,6 +8,8 @@
   POST /live/<id>              Ton-Stück (16 kHz, 16 bit, mono, roh) -> neue Meldungen (Wörter, Phrasen, Ende)
   POST /stimme/anlernen?name=x  Stimme einer Person lernen (etwa 30 s Ton)
   POST /live/<id>/das_war?name=x  letzten Redebeitrag dieser Person zuordnen (Stimme dazulernen)
+  POST /live/<id>/berichtigt   {"gehoert": .., "richtig": .., "name": optional}: Person hat falsch Verstandenes
+                               verbessert; die Anpassung an ihre Stimme lernt die Wörter sofort
   POST /live/<id>/spricht      {"an": true|false, "text": "was sie sagt"}: Anima spricht gerade (Meldungen
                                "dazwischen", "rueckmeldung"; mit text erkennt das Ohr ihr eigenes Echo: "eigen")
   POST /live/<id>/eigenton?ab_s=0  abgespielter eigener Ton (pcm16, 16 kHz, mono), ab_s = Abspielbeginn ab jetzt:
@@ -241,6 +243,28 @@ class Anfrage(BaseHTTPRequestHandler):
                 ton = np.concatenate(e["ton"])[-16000 * 10:] if e["ton"] else np.zeros(0, np.float32)
                 ok = bool(name) and ABDRUCK.verfuegbar() and STIMMEN.anlernen(name, ABDRUCK(ton))
                 return self._senden(200 if ok else 400, {"gelernt": bool(ok), "stimmen": STIMMEN.namen()})
+            if len(teile) > 3 and teile[3] == "berichtigt":
+                # "falsch verstanden" mit verbessertem Text: Fehlhörungen dieser Person sofort lernen
+                try:
+                    d = json.loads(self.rfile.read(n) or b"{}")
+                    gehoert, richtig = str(d["gehoert"]), str(d["richtig"])
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    return self._senden(400, {"fehler": "JSON {\"gehoert\": .., \"richtig\": .., \"name\": optional}"})
+                name, u = e["strom"].berichtigt(gehoert, richtig, (d.get("name") or None))
+                if u and e["ton"]:
+                    # Ton + richtiger Text aufheben: Stoff, um die Spracherkennung später an seine Stimme anzupassen
+                    ordner = os.path.join(LAUFZEIT, "sprecher", "berichtigt", name or "unbekannt")
+                    os.makedirs(ordner, exist_ok=True)
+                    stempel = time.strftime("%Y%m%d-%H%M%S")
+                    ton = np.concatenate(e["ton"])[-16000 * 15:]
+                    import wave
+                    with wave.open(os.path.join(ordner, stempel + ".wav"), "wb") as w:
+                        w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
+                        w.writeframes((np.clip(ton, -1, 1) * 32767).astype(np.int16).tobytes())
+                    with open(os.path.join(ordner, stempel + ".txt"), "w", encoding="utf-8") as f:
+                        json.dump({"gehoert": gehoert, "richtig": richtig}, f, ensure_ascii=False)
+                _protokoll(e, [{"art": "_berichtigt", "name": name, "gelernt": u}])
+                return self._senden(200, {"name": name, "gelernt": u})
             if len(teile) > 3 and teile[3] == "spricht":
                 try:
                     d = json.loads(self.rfile.read(n) or b"{}")

@@ -69,13 +69,16 @@ class SprecherAnpassung:
             except (OSError, ValueError):
                 self.paare = {}
 
-    def lernen(self, unterschiede_liste):
+    def lernen(self, unterschiede_liste, gewicht=1):
+        """gewicht: wie viel eine Berichtigung zählt. Vom genauen Erkenner 1 (erst nach AB_WIE_OFT gleichen gilt
+        sie), von der Person selbst AB_WIE_OFT: eine ausdrückliche Rückmeldung wirkt sofort, wie beim Menschen,
+        dem jemand sagt "nein, ich meinte ..."."""
         with self.sperre:
             for u in unterschiede_liste:
                 if len(u["wort"].split()) > 2:
                     continue
                 k = u["wort"] + "|" + u["vorschlag"]
-                self.paare[k] = self.paare.get(k, 0) + 1
+                self.paare[k] = self.paare.get(k, 0) + gewicht
             if self.pfad:
                 os.makedirs(os.path.dirname(self.pfad), exist_ok=True)
                 tmp = self.pfad + ".tmp"

@@ -671,6 +671,22 @@ class HoerStrom:
                 self._anpassungen[name] = SprecherAnpassung(name, self.anpassung_ordner)
             self.anpassung = self._anpassungen[name]
 
+    def berichtigt(self, gehoert, richtig, name=None):
+        """Die Person hat einen falsch verstandenen Text selbst verbessert ("falsch verstanden" auf der Chatseite).
+        Die Wörter, die anders sind, lernt die Anpassung dieser Person sofort. -> (name, gelernte Unterschiede)."""
+        from .anpassung import AB_WIE_OFT, SprecherAnpassung
+        name = name or self.sprecher or self.partner
+        if self.anpassung_fest and (not name or name == getattr(self.anpassung, "name", None)):
+            anp = self.anpassung
+        elif name and self.anpassung_ordner and not name.startswith("unbekannt_"):
+            anp = self._anpassungen.setdefault(name, SprecherAnpassung(name, self.anpassung_ordner))
+        else:
+            return name, []
+        u = unterschiede(gehoert, richtig)
+        if u:
+            anp.lernen(u, gewicht=AB_WIE_OFT)
+        return getattr(anp, "name", name), u
+
     def _vorwissen(self):
         """Erwartung vor dem Hören: wer gerade sprach und wer im Raum ist, ist wahrscheinlicher (Kontext wie im Gehirn)."""
         v = {}

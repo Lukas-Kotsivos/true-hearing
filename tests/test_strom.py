@@ -234,3 +234,19 @@ class TestZoegern(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestBerichtigt(unittest.TestCase):
+    def test_eigene_berichtigung_wirkt_sofort(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            s = HoerStrom(strom=ScheinStrom, melden=lambda e: None, anpassung_ordner=d)
+            name, u = s.berichtigt("ich war heute beim Ahnung", "ich war heute beim Anime", name="lukas")
+            self.assertEqual(name, "lukas")
+            self.assertEqual(u, [{"wort": "ahnung", "vorschlag": "Anime"}])
+            text, angewandt = s._anpassungen["lukas"].anwenden("das war Ahnung pur")
+            self.assertEqual(text, "das war Anime pur")
+
+    def test_ohne_person_nichts_gelernt(self):
+        s = HoerStrom(strom=ScheinStrom, melden=lambda e: None)
+        self.assertEqual(s.berichtigt("a b", "a c")[1], [])
