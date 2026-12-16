@@ -292,6 +292,7 @@ class TestEigeneStimmeDurchEfferenz(unittest.TestCase):
         s.selbst = True
         v = rng.standard_normal(16); v /= np.linalg.norm(v)            # kurzes "Hmmm": unsicherer Abdruck
         self.assertEqual(s._efferenz_erklaert(0, v, {"unbekannt": 1.0}, st), ("anima", 0.0))
-        self.assertIsNone(s._efferenz_erklaert(1, lukas, {"lukas": 0.99}, st))   # klar Lukas: nicht sie
+        # auch wenn ihr Echo wie Lukas klingt: solange niemand über ihr Echo hinaus dazwischenredet, ist es sie
+        self.assertEqual(s._efferenz_erklaert(1, lukas, {"lukas": 0.99}, st)[0], "anima")
         s.dazwischen_gemeldet = True
         self.assertIsNone(s._efferenz_erklaert(2, v, {"unbekannt": 1.0}, st))

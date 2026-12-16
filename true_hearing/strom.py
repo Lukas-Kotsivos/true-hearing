@@ -634,14 +634,12 @@ class HoerStrom:
         Abdrücke und wurden sonst zu immer neuen "Unbekannten". Nur eine sicher erkannte andere bekannte Person
         gilt dann trotzdem als sie selbst nicht. -> (SELBST, Ähnlichkeit) oder None."""
         from .adressat import SELBST
-        from .stimmen import SCHWELLE_SICHER
         beginn = self.beitrag_beginn if self.beitrag_beginn is not None else self.zeit_s
         if v is None or self.dazwischen_gemeldet or not (self.selbst or beginn <= self.eigen_bis):
             return None
-        for n, q in wahrsch.items():
-            if n not in (SELBST, "unbekannt") and not n.startswith("unbekannt_") and q >= 0.85 \
-                    and float(stimmen.bekannt[n][0] @ v) >= SCHWELLE_SICHER:
-                return None                                      # klar jemand anderes, der gerade spricht
+        # Keine Ausnahme für "klingt wie Lukas": ihr Echo im Raum kann seinem Abdruck ähneln (Probe 3, 02:55).
+        # Redet wirklich jemand dazwischen, hebt sich das über ihr erwartetes Echo, und dann gilt
+        # dazwischen_gemeldet (oben): erst dann entscheidet der Klang.
         wert = round(float(stimmen.bekannt[SELBST][0] @ v), 3) if SELBST in stimmen.bekannt else 0.0
         self.eigen_beitraege.add(b)
         return SELBST, wert
@@ -670,7 +668,9 @@ class HoerStrom:
         if not eigen and bekannte and bekannte[0][0] != name and bekannte[0][1] >= WAHRSCHEINLICH_SICHER:
             name = bekannte[0][0]                                # Vorwissen hat den knappen Fall entschieden
             wert = round(float(stimmen.bekannt[name][0] @ v), 3)
-            if bekannte[0][1] >= 0.85 and wert >= 0.45:
+            beginn = self.beitrag_beginn if self.beitrag_beginn is not None else self.zeit_s
+            ihre_zeit = self.selbst or beginn <= self.eigen_bis
+            if bekannte[0][1] >= 0.85 and wert >= 0.45 and not ihre_zeit:   # nie aus Gehörtem lernen, in dem sie mitklingt
                 nachgelernt = stimmen.anlernen(name, v)          # Stimme klingt heute anders: dazulernen
         p_name = wahrsch.get(name, 1.0)
         sicher = bool(eigen) or name.startswith("unbekannt_") and stimmen.sicher(name, wert) or \
