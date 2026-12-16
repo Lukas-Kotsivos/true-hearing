@@ -47,7 +47,7 @@ from .wechsel import Wechsel
 
 RAHMEN = 160                      # 10 ms
 ECHO_MAX = 300                    # Echo darf bis 3 s nach dem gemeldeten Abspielbeginn kommen
-ECHO_VOR = 100                    # ... oder bis 1 s davor (Uhren laufen auseinander)
+ECHO_VOR = 250                    # ... oder bis 2,5 s davor (Uhren laufen auseinander, Pakete spät gemeldet)
 ECHO_FENSTER = 400                # so viele Rahmen (4 s) dienen zum Einmessen
 STIMMHAFT_FLACH = 0.3             # Spektrum flacher als das: rauschhaft (Husten, Räuspern, Zischlaut), keine Stimme
 OFFENE_ENDEN = {"und", "oder", "aber", "weil", "dass", "wenn", "der", "die", "das", "den", "dem", "des", "ein", "eine",
@@ -172,6 +172,8 @@ class HoerStrom:
         self.dazwischen_gemeldet = False
         self.ref_db, self.ref_ab = None, 0.0                 # abgespielter eigener Ton (Rahmen-Lautstärke)
         self.echo_mic, self.echo_ref, self.echo_d, self.echo_g = [], [], None, None
+        self.echo_sicher = False                            # Verzögerung in DIESER Äußerung bestätigt?
+        self.ueber_rausch = 0.0                             # laut, aber rauschhaft (Husten) im laufenden Stück
         self.ende_eigen = False                             # letzter Redebeitrag war ihr eigenes Echo
         self.wechsel = Wechsel(self.melden, lambda: self._grenzton(self.phrase), self._wortlage)
 
@@ -391,6 +393,7 @@ class HoerStrom:
             self.ref_db, self.ref_ab = dbs, ab
             # neue Äußerung: Messfenster leeren, die gelernte Verzögerung und Dämpfung bleiben (Raum, Lautsprecher)
             self.echo_mic, self.echo_ref = [], []
+            self.echo_sicher = False                             # erst neu bestätigen, bis dahin vorsichtig
             return
         start = int(round((ab - self.ref_ab) / schritt))
         if start < 0:
@@ -425,6 +428,11 @@ class HoerStrom:
             self._echo_einmessen()
         if self.echo_d is None:
             return None if fenster.max() <= -60 else float("inf")
+        if not self.echo_sicher:
+            # Verzögerung in dieser Äußerung noch nicht bestätigt (Live 16.12.: gemerkte Verzögerung lag Sekunden
+            # daneben, Echo-Rest nach der Echo-Unterdrückung des Browsers ist schwach): wie ein Mensch, der seinem
+            # eigenen Hall nicht traut, zählt erst, was ihr lautestes mögliches Echo deutlich übersteigt
+            return float(fenster.max()) + self.echo_g
         lo, hi = max(0, self.echo_d - 5), min(len(fenster) - 1, self.echo_d + 5)   # ±50 ms Spiel
         return float(fenster[lo:hi + 1].max()) + self.echo_g
 
@@ -450,23 +458,32 @@ class HoerStrom:
         if beide.sum() < 10:
             return
         self.echo_d, self.echo_g = d, float(np.median(m[beide] - rf[beide, d]))
+        # bestätigt erst, wenn das Echo in dieser Äußerung klar zur Verzögerung passt (deutlich besser als der Rest)
+        self.echo_sicher = bool(korr[d] >= 0.5 and korr[d] >= np.median(korr) + 0.25)
 
     def _ueberlappung(self, db):
         schritt = RAHMEN / self.rate
         erwartet = self._echo_erwartet(db)
-        laut = db > self.boden + 15 and self.rahmen_stimmhaft    # höhere Schwelle; Husten/Räuspern zählt nicht
+        laut = db > self.boden + 15
         if erwartet is not None:
             laut = laut and db > erwartet + 10                   # nur, was ihr eigenes Echo deutlich übersteigt (Probe 4: Echo-Reste bis +12 dB bei schlechter Ausrichtung)
+        if laut and not self.rahmen_stimmhaft:                   # laut, aber Rauschen: Husten, Räuspern, Zischlaut
+            if self.ueber_seit is not None:
+                self.ueber_rausch += schritt
+            laut = False
         if laut:
             if self.ueber_seit is None:
-                self.ueber_seit, self.ueber_laut = self.zeit_s, 0.0
+                self.ueber_seit, self.ueber_laut, self.ueber_rausch = self.zeit_s, 0.0, 0.0
             self.ueber_laut += schritt
             self.ueber_still = 0.0
             grenze = max(0.35, 2 * self.wechsel.takt)            # etwa zwei Silben des Sprechers
-            if not self.dazwischen_gemeldet and self.ueber_laut >= grenze:
+            # Husten hat nur einzelne stimmhafte Rahmen (Protokoll: 9 bis 22 %), Rede ist überwiegend stimmhaft
+            stimmhaft_anteil = self.ueber_laut / (self.ueber_laut + self.ueber_rausch)
+            if not self.dazwischen_gemeldet and self.ueber_laut >= grenze and stimmhaft_anteil >= 0.5:
                 self.dazwischen_gemeldet = True
                 ref_bis = None if self.ref_db is None else round(self.ref_ab + len(self.ref_db) * schritt - self.zeit_s, 2)
                 self.melden({"art": "dazwischen", "seit_s": round(self.zeit_s - self.ueber_seit, 2),
+                             "stimmhaft": round(stimmhaft_anteil, 2), "echo_sicher": self.echo_sicher,
                              # zur Fehlersuche: Mikrofon, erwartetes Echo, wie weit der Bezugston noch reicht
                              "mic_db": round(float(db), 1),
                              "echo_db": None if erwartet is None else round(float(erwartet), 1),

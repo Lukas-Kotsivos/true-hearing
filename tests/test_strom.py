@@ -186,6 +186,53 @@ class TestUeberlappung(unittest.TestCase):
     def test_dazwischen_trotz_echo(self):
         self.assertIn("dazwischen", self._echo_lauf(True))
 
+    def _zwei_aeusserungen(self, verz1, verz2, stoerung=None, falsch_gemerkt=0):
+        """Zwei Redebeiträge nacheinander; die Verzögerung ändert sich dazwischen (Live 16.12.: gemerkte
+        Verzögerung lag in der neuen Äußerung Sekunden daneben)."""
+        m = []
+        s = HoerStrom(schnell=schein, melden=m.append, hintergrund=False)
+        rausch = lambda n: np.random.default_rng(4).standard_normal(n).astype(np.float32) * 0.001
+        s.hinein(rausch(R))
+        for nr, (seed, verz) in enumerate(((7, verz1), (9, verz2))):
+            zf = np.random.default_rng(seed)
+            sie = np.concatenate([np.concatenate([silbe(float(zf.uniform(0.1, 0.3))) * float(zf.uniform(4, 10)),
+                                                  np.zeros(int(zf.uniform(0.02, 0.25) * R), np.float32)])
+                                  for _ in range(20)])
+            if nr == 1 and falsch_gemerkt and s.echo_d is not None:
+                s.echo_d += falsch_gemerkt                       # wie live: gemerkte Verzögerung liegt daneben
+            s.selbst_spricht(True, "satz")
+            p = int(0.15 * R)
+            for k in range(0, len(sie), p):
+                s.eigenton(sie[k:k + p], k / R)
+            y = np.concatenate([np.zeros(int(verz * R), np.float32), 0.3 * sie])
+            y = y + rausch(len(y))
+            if nr == 1 and stoerung is not None:
+                ab = int(0.8 * R)
+                y[ab:ab + len(stoerung)] += stoerung[: len(y) - ab]
+            n0 = len(m)
+            for i in range(0, len(y), 320):
+                s.hinein(y[i:i + 320])
+            s.selbst_spricht(False)
+            s.hinein(rausch(6 * R))                          # Pause: die nächste Antwort ist eine neue Äußerung
+        return [x["art"] for x in m[n0:]]
+
+    def test_neue_aeusserung_mit_anderer_verzoegerung_ist_kein_dazwischen(self):
+        self.assertNotIn("dazwischen", self._zwei_aeusserungen(0.3, 1.8))
+        self.assertNotIn("dazwischen", self._zwei_aeusserungen(1.6, 0.2))
+        arten = self._zwei_aeusserungen(0.3, 0.3, falsch_gemerkt=200)
+        self.assertNotIn("dazwischen", arten)
+        self.assertNotIn("rueckmeldung", arten)                 # alter Stand: ihr eigenes Echo als "mhm" gezählt
+
+    def test_lautes_dazwischen_auch_vor_der_bestaetigung(self):
+        er = np.concatenate([silbe(0.2, 220.0) * 30 for _ in range(6)])
+        self.assertIn("dazwischen", self._zwei_aeusserungen(0.3, 1.8, er))
+
+    def test_husten_waehrend_ihr_echo_laeuft_ist_kein_dazwischen(self):
+        h = np.concatenate([husten(0.4, 11) * 3, np.zeros(int(0.1 * R), np.float32), husten(0.35, 12) * 3])
+        self.assertNotIn("dazwischen", self._zwei_aeusserungen(0.3, 0.3, h))
+        self.assertNotIn("dazwischen", self._zwei_aeusserungen(0.3, 1.8, h))
+        self.assertNotIn("dazwischen", self._zwei_aeusserungen(0.3, 0.3, h, falsch_gemerkt=200))
+
 
 def husten(d=0.3, seed=5):
     """Hustenstoß: plötzlicher, breitbandiger Rauschstoß ohne Obertöne, schnell abklingend."""
