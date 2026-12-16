@@ -282,7 +282,10 @@ class Anfrage(BaseHTTPRequestHandler):
                 except ValueError:
                     ab = 0.0
                 roh = self.rfile.read(n) if n else b""
-                e["strom"].eigenton(np.frombuffer(roh[: len(roh) // 2 * 2], dtype=np.int16).astype(np.float32) / 32768.0, ab)
+                ton = np.frombuffer(roh[: len(roh) // 2 * 2], dtype=np.int16).astype(np.float32) / 32768.0
+                e["strom"].eigenton(ton, ab)
+                _protokoll(e, [{"art": "_eigenton", "t": round(e["strom"].zeit_s, 3), "ab_s": round(ab, 3),
+                                "dauer_s": round(len(ton) / 16000, 3)}])
                 return self._senden(200, {"meldungen": live_neu(e)})
             if len(teile) > 3 and teile[3] == "blick":
                 try:

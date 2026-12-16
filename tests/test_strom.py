@@ -144,15 +144,20 @@ class TestUeberlappung(unittest.TestCase):
         self.assertIn("rueckmeldung", arten)
         self.assertNotIn("dazwischen", arten)
 
-    def _echo_lauf(self, er_redet):
+    def _echo_lauf(self, er_redet, verz=0.1, pakete=False):
         m = []
         s = HoerStrom(schnell=schein, melden=m.append, hintergrund=False)
         rausch = lambda n: np.random.default_rng(4).standard_normal(n).astype(np.float32) * 0.001
         s.hinein(rausch(R))
         sie = np.concatenate([np.concatenate([silbe(0.18) * 8, np.zeros(int(0.03 * R), np.float32)]) for _ in range(14)])
         s.selbst_spricht(True, "das ist ein langer satz von mir")
-        s.eigenton(sie)
-        echo = np.concatenate([np.zeros(int(0.1 * R), np.float32), 0.3 * sie])          # Lautsprecher-Echo, 0,1 s später
+        if pakete:      # wie die Chatseite: viele kleine Pakete, alle vorab eingeplant (ab_s in der Zukunft)
+            p = int(0.15 * R)
+            for k in range(0, len(sie), p):
+                s.eigenton(sie[k:k + p], k / R)
+        else:
+            s.eigenton(sie)
+        echo = np.concatenate([np.zeros(int(verz * R), np.float32), 0.3 * sie])          # Lautsprecher-Echo, verz s später
         y = echo + rausch(len(echo))
         if er_redet:
             er = np.concatenate([silbe(0.2, 220.0) * 30 for _ in range(6)])
@@ -163,6 +168,10 @@ class TestUeberlappung(unittest.TestCase):
 
     def test_eigenes_echo_ist_kein_dazwischen(self):
         self.assertNotIn("dazwischen", self._echo_lauf(False))
+
+    def test_spaetes_echo_in_paketen_ist_kein_dazwischen(self):
+        # Abspielpuffer: das Echo kommt 0,6 s nach dem gemeldeten Abspielbeginn
+        self.assertNotIn("dazwischen", self._echo_lauf(False, verz=0.6, pakete=True))
 
     def test_dazwischen_trotz_echo(self):
         self.assertIn("dazwischen", self._echo_lauf(True))

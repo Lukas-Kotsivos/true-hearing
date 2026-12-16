@@ -46,6 +46,7 @@ from .reparatur import bereinigen
 from .wechsel import Wechsel
 
 RAHMEN = 160                      # 10 ms
+ECHO_MAX = 100                    # Echo darf bis 1 s nach dem gemeldeten Abspielbeginn kommen
 STIMMHAFT_FLACH = 0.3             # Spektrum flacher als das: rauschhaft (Husten, Räuspern, Zischlaut), keine Stimme
 OFFENE_ENDEN = {"und", "oder", "aber", "weil", "dass", "wenn", "der", "die", "das", "den", "dem", "des", "ein", "eine",
                 "einen", "einem", "einer", "mit", "für", "von", "zu", "zum", "zur", "in", "im", "an", "auf", "bei",
@@ -390,17 +391,17 @@ class HoerStrom:
         self.ref_db[start:ende] = np.maximum(self.ref_db[start:ende], dbs)
 
     def _echo_erwartet(self, db):
-        """Wie laut wäre ihr eigenes Echo in diesem Rahmen? Verzögerung (0 bis 0,3 s) und Dämpfung lernt es aus
+        """Wie laut wäre ihr eigenes Echo in diesem Rahmen? Verzögerung (0 bis 1 s; Abspielpuffer und auseinanderlaufende Uhren) und Dämpfung lernt es aus
         dem Vergleich Mikrofon gegen abgespielten Ton; bis das eingemessen ist (etwa 0,2 s), zählt nichts als Unterbrechung."""
         if self.ref_db is None:
             return None
         schritt = RAHMEN / self.rate
         i = int(round((self.zeit_s - self.ref_ab) / schritt))
-        if i < 0 or i - 30 >= len(self.ref_db):
+        if i < 0 or i - ECHO_MAX >= len(self.ref_db):
             return None
-        idx = np.arange(i, i - 31, -1)                           # Verzögerung 0 .. 30 Rahmen
+        idx = np.arange(i, i - ECHO_MAX - 1, -1)                 # Verzögerung 0 .. ECHO_MAX Rahmen
         ok = (idx >= 0) & (idx < len(self.ref_db))
-        fenster = np.full(31, -100.0)
+        fenster = np.full(ECHO_MAX + 1, -100.0)
         fenster[ok] = self.ref_db[idx[ok]]
         self.echo_mic.append(db)
         self.echo_ref.append(fenster)
@@ -409,6 +410,9 @@ class HoerStrom:
                 and (self.ueber_seit is None or self.echo_d is None):
             m, rf = np.array(self.echo_mic), np.array(self.echo_ref)
             best = None
+            if (m > self.boden + 10).sum() < 10:
+                # das Echo ist noch nicht angekommen (Abspielpuffer): erst einmessen, wenn das Mikrofon etwas hört
+                rf = rf[:0]
             for d in range(rf.shape[1]):
                 lautr = rf[:, d] > -60
                 if lautr.sum() < 10:
@@ -422,7 +426,7 @@ class HoerStrom:
                 _, self.echo_d, self.echo_g = best
         if self.echo_d is None:
             return None if fenster.max() <= -60 else float("inf")
-        lo, hi = max(0, self.echo_d - 2), min(30, self.echo_d + 2)
+        lo, hi = max(0, self.echo_d - 2), min(ECHO_MAX, self.echo_d + 2)
         return float(fenster[lo:hi + 1].max()) + self.echo_g
 
     def _ueberlappung(self, db):
@@ -439,7 +443,12 @@ class HoerStrom:
             grenze = max(0.35, 2 * self.wechsel.takt)            # etwa zwei Silben des Sprechers
             if not self.dazwischen_gemeldet and self.ueber_laut >= grenze:
                 self.dazwischen_gemeldet = True
-                self.melden({"art": "dazwischen", "seit_s": round(self.zeit_s - self.ueber_seit, 2)})
+                ref_bis = None if self.ref_db is None else round(self.ref_ab + len(self.ref_db) * schritt - self.zeit_s, 2)
+                self.melden({"art": "dazwischen", "seit_s": round(self.zeit_s - self.ueber_seit, 2),
+                             # zur Fehlersuche: Mikrofon, erwartetes Echo, wie weit der Bezugston noch reicht
+                             "mic_db": round(float(db), 1),
+                             "echo_db": None if erwartet is None else round(float(erwartet), 1),
+                             "bezug_noch_s": ref_bis, "echo_verz": self.echo_d})
         elif self.ueber_seit is not None:
             self.ueber_still += schritt
             if self.ueber_still >= 0.2:
