@@ -46,7 +46,9 @@ from .reparatur import bereinigen
 from .wechsel import Wechsel
 
 RAHMEN = 160                      # 10 ms
-ECHO_MAX = 100                    # Echo darf bis 1 s nach dem gemeldeten Abspielbeginn kommen
+ECHO_MAX = 300                    # Echo darf bis 3 s nach dem gemeldeten Abspielbeginn kommen
+ECHO_VOR = 100                    # ... oder bis 1 s davor (Uhren laufen auseinander)
+ECHO_FENSTER = 400                # so viele Rahmen (4 s) dienen zum Einmessen
 STIMMHAFT_FLACH = 0.3             # Spektrum flacher als das: rauschhaft (Husten, Räuspern, Zischlaut), keine Stimme
 OFFENE_ENDEN = {"und", "oder", "aber", "weil", "dass", "wenn", "der", "die", "das", "den", "dem", "des", "ein", "eine",
                 "einen", "einem", "einer", "mit", "für", "von", "zu", "zum", "zur", "in", "im", "an", "auf", "bei",
@@ -391,43 +393,50 @@ class HoerStrom:
         self.ref_db[start:ende] = np.maximum(self.ref_db[start:ende], dbs)
 
     def _echo_erwartet(self, db):
-        """Wie laut wäre ihr eigenes Echo in diesem Rahmen? Verzögerung (0 bis 1 s; Abspielpuffer und auseinanderlaufende Uhren) und Dämpfung lernt es aus
-        dem Vergleich Mikrofon gegen abgespielten Ton; bis das eingemessen ist (etwa 0,2 s), zählt nichts als Unterbrechung."""
+        """Wie laut wäre ihr eigenes Echo in diesem Rahmen? Verzögerung (ECHO_VOR früher bis ECHO_MAX später als
+        gemeldet: Abspielpuffer, Netz, auseinanderlaufende Uhren) und Dämpfung lernt es aus dem Vergleich Mikrofon
+        gegen abgespielten Ton (Lautstärkeverlauf, Korrelation). Bis das eingemessen ist, zählt nichts, solange
+        sie spricht, als Unterbrechung."""
         if self.ref_db is None:
             return None
         schritt = RAHMEN / self.rate
         i = int(round((self.zeit_s - self.ref_ab) / schritt))
-        if i < 0 or i - ECHO_MAX >= len(self.ref_db):
+        if i + ECHO_VOR < 0 or i - ECHO_MAX >= len(self.ref_db):
             return None
-        idx = np.arange(i, i - ECHO_MAX - 1, -1)                 # Verzögerung 0 .. ECHO_MAX Rahmen
+        idx = i - np.arange(-ECHO_VOR, ECHO_MAX + 1)             # Spalte k = Verzögerung k - ECHO_VOR Rahmen
         ok = (idx >= 0) & (idx < len(self.ref_db))
-        fenster = np.full(ECHO_MAX + 1, -100.0)
+        fenster = np.full(len(idx), -100.0)
         fenster[ok] = self.ref_db[idx[ok]]
         self.echo_mic.append(db)
         self.echo_ref.append(fenster)
-        self.echo_mic, self.echo_ref = self.echo_mic[-150:], self.echo_ref[-150:]
-        if len(self.echo_mic) >= 20 and (self.echo_d is None or len(self.echo_mic) % 10 == 0) and not self.dazwischen_gemeldet \
+        self.echo_mic, self.echo_ref = self.echo_mic[-ECHO_FENSTER:], self.echo_ref[-ECHO_FENSTER:]
+        self.echo_zaehler = getattr(self, "echo_zaehler", 0) + 1
+        if len(self.echo_mic) >= 30 and (self.echo_d is None or self.echo_zaehler % 10 == 0) and not self.dazwischen_gemeldet \
                 and (self.ueber_seit is None or self.echo_d is None):
-            m, rf = np.array(self.echo_mic), np.array(self.echo_ref)
-            best = None
-            if (m > self.boden + 10).sum() < 10:
-                # das Echo ist noch nicht angekommen (Abspielpuffer): erst einmessen, wenn das Mikrofon etwas hört
-                rf = rf[:0]
-            for d in range(rf.shape[1]):
-                lautr = rf[:, d] > -60
-                if lautr.sum() < 10:
-                    continue
-                diff = m[lautr] - rf[lautr, d]
-                g = float(np.median(diff))
-                streu = float(np.median(np.abs(diff - g)))
-                if best is None or streu < best[0]:
-                    best = (streu, d, g)
-            if best is not None:
-                _, self.echo_d, self.echo_g = best
+            self._echo_einmessen()
         if self.echo_d is None:
             return None if fenster.max() <= -60 else float("inf")
-        lo, hi = max(0, self.echo_d - 2), min(ECHO_MAX, self.echo_d + 2)
+        lo, hi = max(0, self.echo_d - 2), min(len(fenster) - 1, self.echo_d + 2)
         return float(fenster[lo:hi + 1].max()) + self.echo_g
+
+    def _echo_einmessen(self):
+        m, rf = np.array(self.echo_mic), np.array(self.echo_ref)
+        boden = self.boden if self.boden is not None else -100.0
+        if (m > boden + 10).sum() < 10:
+            return                                               # das Echo ist noch nicht angekommen
+        mc = np.maximum(m, boden + 3)[:, None]
+        rc = np.maximum(rf, -60.0)
+        mc = mc - mc.mean()
+        rc = rc - rc.mean(axis=0, keepdims=True)
+        nenner = np.sqrt((mc ** 2).sum() * (rc ** 2).sum(axis=0)) + 1e-9
+        korr = (mc * rc).sum(axis=0) / nenner
+        d = int(np.argmax(korr))
+        if korr[d] < 0.3:
+            return
+        beide = (rf[:, d] > -60) & (m > boden + 6)
+        if beide.sum() < 10:
+            return
+        self.echo_d, self.echo_g = d, float(np.median(m[beide] - rf[beide, d]))
 
     def _ueberlappung(self, db):
         schritt = RAHMEN / self.rate
@@ -618,16 +627,36 @@ class HoerStrom:
             self.melden(dict({"art": "gefuehl", "sprecher": wer[0] if wer else None,
                               "sprecher_sicher": bool(wer and wer[2])}, **g))
 
+    def _efferenz_erklaert(self, b, v, wahrsch, stimmen):
+        """Spricht sie gerade selbst (oder hallt es nach) und hat niemand dazwischengeredet, ist die Stimme ihre
+        eigene: die Efferenzkopie sagt es, nicht der Klang (wie das Gehirn die eigene Stimme beim Sprechen
+        markiert, auch wenn sie im Raum anders klingt). Kurze Füllwörter ("Hmmm", "äh") geben unsichere
+        Abdrücke und wurden sonst zu immer neuen "Unbekannten". Nur eine sicher erkannte andere bekannte Person
+        gilt dann trotzdem als sie selbst nicht. -> (SELBST, Ähnlichkeit) oder None."""
+        from .adressat import SELBST
+        from .stimmen import SCHWELLE_SICHER
+        beginn = self.beitrag_beginn if self.beitrag_beginn is not None else self.zeit_s
+        if v is None or self.dazwischen_gemeldet or not (self.selbst or beginn <= self.eigen_bis):
+            return None
+        for n, q in wahrsch.items():
+            if n not in (SELBST, "unbekannt") and not n.startswith("unbekannt_") and q >= 0.85 \
+                    and float(stimmen.bekannt[n][0] @ v) >= SCHWELLE_SICHER:
+                return None                                      # klar jemand anderes, der gerade spricht
+        wert = round(float(stimmen.bekannt[SELBST][0] @ v), 3) if SELBST in stimmen.bekannt else 0.0
+        self.eigen_beitraege.add(b)
+        return SELBST, wert
+
     def _wer_spricht(self, nr, ton, b=0):
         """Stimmfelder: wer hat diese Phrase gesprochen? Bekannte Person stellt das Einstellen auf sie ein.
         Nur eine sichere Zuordnung gilt; zwischen den Schwellen ist es eine Vermutung ("sicher": False).
         Kam das "ende" des Redebeitrags schon, trägt die Meldung "nachtrag": True (das "ende" hatte "sprecher_folgt")."""
         abdruck, stimmen = self.stimmen
-        wahrsch = {}
+        wahrsch, eigen = {}, None
         try:
             v = abdruck(ton, self.rate)
             wahrsch = stimmen.wahrscheinlichkeiten(v, self._vorwissen()) if v is not None else {}
-            name, wert = stimmen.erkennen(v)
+            eigen = self._efferenz_erklaert(b, v, wahrsch, stimmen)
+            name, wert = eigen if eigen else stimmen.erkennen(v)
         except Exception as ex:
             self.melden({"art": "fehler", "fehler": "Stimmabdruck: " + repr(ex)})
             name, wert = None, 0.0
@@ -638,18 +667,18 @@ class HoerStrom:
         from .stimmen import WAHRSCHEINLICH_SICHER
         bekannte = [(n, q) for n, q in wahrsch.items() if not n.startswith("unbekannt")]
         nachgelernt = False
-        if bekannte and bekannte[0][0] != name and bekannte[0][1] >= WAHRSCHEINLICH_SICHER:
+        if not eigen and bekannte and bekannte[0][0] != name and bekannte[0][1] >= WAHRSCHEINLICH_SICHER:
             name = bekannte[0][0]                                # Vorwissen hat den knappen Fall entschieden
             wert = round(float(stimmen.bekannt[name][0] @ v), 3)
             if bekannte[0][1] >= 0.85 and wert >= 0.45:
                 nachgelernt = stimmen.anlernen(name, v)          # Stimme klingt heute anders: dazulernen
         p_name = wahrsch.get(name, 1.0)
-        sicher = name.startswith("unbekannt_") and stimmen.sicher(name, wert) or \
+        sicher = bool(eigen) or name.startswith("unbekannt_") and stimmen.sicher(name, wert) or \
             (not name.startswith("unbekannt_") and (p_name >= 0.85 or (stimmen.sicher(name, wert) and p_name >= WAHRSCHEINLICH_SICHER)))
         # Zwei Möglichkeiten liegen nah beieinander (zwei Bekannte, oder bekannt gegen fremd):
         # wie ein Mensch kurz nachfragen ("Lukas, bist du das?"); die Antwort lernt die Stimme dazu (/das_war)
         zweite = next((q for n, q in wahrsch.items() if n != (bekannte[0][0] if bekannte else None)), 0.0)
-        nachfragen = bool(bekannte) and 0.3 <= bekannte[0][1] < 0.85 and zweite >= 0.15 and not sicher
+        nachfragen = not eigen and bool(bekannte) and 0.3 <= bekannte[0][1] < 0.85 and zweite >= 0.15 and not sicher
         pegel = self.beitrag_pegel.get(b, [])
         if sicher and pegel:
             self.pegel_je.setdefault(name, []).append(pegel[-1])
@@ -660,7 +689,7 @@ class HoerStrom:
         self.melden({"art": "sprecher", "nr": nr, "name": name, "aehnlichkeit": wert, "sicher": sicher,
                      "bekannt": not name.startswith("unbekannt_"), "nachtrag": b < self.beitrag_zahl,
                      "wahrscheinlich": dict(list(wahrsch.items())[:3]), "nachfragen": nachfragen,
-                     "nachgelernt": bool(nachgelernt)})
+                     "nachgelernt": bool(nachgelernt), **({"grund": "efferenzkopie"} if eigen else {})})
         if not sicher:
             return
         from .adressat import SELBST

@@ -144,17 +144,19 @@ class TestUeberlappung(unittest.TestCase):
         self.assertIn("rueckmeldung", arten)
         self.assertNotIn("dazwischen", arten)
 
-    def _echo_lauf(self, er_redet, verz=0.1, pakete=False):
+    def _echo_lauf(self, er_redet, verz=0.1, pakete=False, gemeldet_spaeter=0.0):
         m = []
         s = HoerStrom(schnell=schein, melden=m.append, hintergrund=False)
         rausch = lambda n: np.random.default_rng(4).standard_normal(n).astype(np.float32) * 0.001
         s.hinein(rausch(R))
-        sie = np.concatenate([np.concatenate([silbe(0.18) * 8, np.zeros(int(0.03 * R), np.float32)]) for _ in range(14)])
+        zf = np.random.default_rng(7)   # wie echte Rede: Silben und Pausen verschieden lang und laut
+        sie = np.concatenate([np.concatenate([silbe(float(zf.uniform(0.1, 0.3))) * float(zf.uniform(4, 10)),
+                                              np.zeros(int(zf.uniform(0.02, 0.25) * R), np.float32)]) for _ in range(16)])
         s.selbst_spricht(True, "das ist ein langer satz von mir")
         if pakete:      # wie die Chatseite: viele kleine Pakete, alle vorab eingeplant (ab_s in der Zukunft)
             p = int(0.15 * R)
             for k in range(0, len(sie), p):
-                s.eigenton(sie[k:k + p], k / R)
+                s.eigenton(sie[k:k + p], k / R + gemeldet_spaeter)
         else:
             s.eigenton(sie)
         echo = np.concatenate([np.zeros(int(verz * R), np.float32), 0.3 * sie])          # Lautsprecher-Echo, verz s später
@@ -170,8 +172,15 @@ class TestUeberlappung(unittest.TestCase):
         self.assertNotIn("dazwischen", self._echo_lauf(False))
 
     def test_spaetes_echo_in_paketen_ist_kein_dazwischen(self):
-        # Abspielpuffer: das Echo kommt 0,6 s nach dem gemeldeten Abspielbeginn
-        self.assertNotIn("dazwischen", self._echo_lauf(False, verz=0.6, pakete=True))
+        # Abspielpuffer, Netz, Uhren: das Echo kommt bis zu Sekunden nach dem gemeldeten Abspielbeginn
+        for verz in (0.6, 1.5, 2.5):
+            self.assertNotIn("dazwischen", self._echo_lauf(False, verz=verz, pakete=True), verz)
+            self.assertIn("dazwischen", self._echo_lauf(True, verz=verz, pakete=True), verz)
+
+    def test_frueheres_echo_ist_kein_dazwischen(self):
+        # Uhren laufen andersherum auseinander: gemeldet 0,5 s später, als es wirklich spielt
+        self.assertNotIn("dazwischen", self._echo_lauf(False, verz=0.0, pakete=True, gemeldet_spaeter=0.5))
+        self.assertIn("dazwischen", self._echo_lauf(True, verz=0.0, pakete=True, gemeldet_spaeter=0.5))
 
     def test_dazwischen_trotz_echo(self):
         self.assertIn("dazwischen", self._echo_lauf(True))
@@ -270,3 +279,19 @@ class TestAnpassungNurFuerDiePerson(unittest.TestCase):
         self.assertFalse(s._anpassung_passt())
         s.sprecher = "lukas"
         self.assertTrue(s._anpassung_passt())
+
+
+class TestEigeneStimmeDurchEfferenz(unittest.TestCase):
+    def test_fuellwort_waehrend_sie_spricht_ist_sie(self):
+        from true_hearing.stimmen import Stimmen
+        st = Stimmen()
+        rng = np.random.default_rng(1)
+        lukas = rng.standard_normal(16); lukas /= np.linalg.norm(lukas)
+        st.anlernen("lukas", lukas)
+        s = HoerStrom(strom=ScheinStrom, melden=lambda e: None, stimmen=(lambda ton, rate: v, st))
+        s.selbst = True
+        v = rng.standard_normal(16); v /= np.linalg.norm(v)            # kurzes "Hmmm": unsicherer Abdruck
+        self.assertEqual(s._efferenz_erklaert(0, v, {"unbekannt": 1.0}, st), ("anima", 0.0))
+        self.assertIsNone(s._efferenz_erklaert(1, lukas, {"lukas": 0.99}, st))   # klar Lukas: nicht sie
+        s.dazwischen_gemeldet = True
+        self.assertIsNone(s._efferenz_erklaert(2, v, {"unbekannt": 1.0}, st))
