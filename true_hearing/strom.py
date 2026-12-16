@@ -671,6 +671,16 @@ class HoerStrom:
                 self._anpassungen[name] = SprecherAnpassung(name, self.anpassung_ordner)
             self.anpassung = self._anpassungen[name]
 
+    def _anpassung_passt(self):
+        """Gehört die Anpassung zur Person, die gerade spricht? Wurde die Sitzung mit fester Person gestartet
+        (sprecher=lukas), aber der Stimmabdruck erkennt jemand anderen (etwa eine Probe-Stimme), wird für diese
+        Person weder gelernt noch angewandt (Lukas 16.12.: eine fremde Stimme darf nie als seine zählen)."""
+        if self.anpassung is None:
+            return False
+        if not self.anpassung_fest or not self.sprecher:
+            return True
+        return self.sprecher == getattr(self.anpassung, "name", self.sprecher)
+
     def berichtigt(self, gehoert, richtig, name=None):
         """Die Person hat einen falsch verstandenen Text selbst verbessert ("falsch verstanden" auf der Chatseite).
         Die Wörter, die anders sind, lernt die Anpassung dieser Person sofort. -> (name, gelernte Unterschiede)."""
@@ -770,7 +780,7 @@ class HoerStrom:
         if liste is not self.phrasen and len(geprueft) == len(liste):
             neu = " ".join(liste).strip()
             roh = getattr(self, "letztes_ende_roh", self.letztes_ende)
-            if self.anpassung is not None and neu:
+            if self._anpassung_passt() and neu:
                 self.anpassung.lernen(unterschiede(roh, neu))
             if neu and neu != self.letztes_ende and _woerter(neu) != _woerter(self.letztes_ende) and not self.ende_eigen:
                 m = {"art": "ende_ergaenzt", "text": neu, "nachgeprueft": True}
@@ -826,7 +836,7 @@ class HoerStrom:
             self.letztes_ende = self.ws_text if self.ws is not None else " ".join(self.phrasen).strip()
             self.letztes_ende_roh = self.letztes_ende
             angepasst = []
-            if self.anpassung is not None:
+            if self._anpassung_passt():
                 self.letztes_ende, angepasst = self.anpassung.anwenden(self.letztes_ende)
             m = {"art": "ende", "text": self.letztes_ende, "sicher": sicher,
                  "satz_zu": satz_zu, "grenzton": ton, "nach_pause_s": round(self.stille_s, 2)}

@@ -250,3 +250,14 @@ class TestBerichtigt(unittest.TestCase):
     def test_ohne_person_nichts_gelernt(self):
         s = HoerStrom(strom=ScheinStrom, melden=lambda e: None)
         self.assertEqual(s.berichtigt("a b", "a c")[1], [])
+
+
+class TestAnpassungNurFuerDiePerson(unittest.TestCase):
+    def test_fremde_stimme_lernt_nicht_fuer_lukas(self):
+        from true_hearing.anpassung import SprecherAnpassung
+        s = HoerStrom(strom=ScheinStrom, melden=lambda e: None, anpassung=SprecherAnpassung("lukas"))
+        self.assertTrue(s._anpassung_passt())
+        s.sprecher = "unbekannt_1"
+        self.assertFalse(s._anpassung_passt())
+        s.sprecher = "lukas"
+        self.assertTrue(s._anpassung_passt())
