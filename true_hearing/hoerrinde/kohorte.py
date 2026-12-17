@@ -79,6 +79,16 @@ class Wortschatz:
             self.nach_anfang[a[0]].add(w)
         self.haeufig[w] += n
 
+    def neues_wort(self, laute, name=None, n=1.0):
+        """Ein nie gehörtes Wort als Lautfolge festhalten (schnelles Lernen nach einmal Hören, wie bei Kindern:
+        "fast mapping", Carey 1978). Ohne Schreibweise heißt es nach seinen Lauten, z. B. "~k a r a f e"."""
+        name = name or "~" + " ".join(laute)
+        if name not in self.aussprache:
+            self.aussprache[name] = tuple(laute)
+            self.nach_anfang[laute[0]].add(name)
+        self.haeufig[name] += n
+        return name
+
     def saetze_lernen(self, text, gewicht=1.0):
         """Wortfolgen aus Text lernen (z. B. Lukas' Nachrichten): macht im Gespräch Erwartetes stärker."""
         for satz in re.split(r"[.!?\n]+", text):
@@ -130,8 +140,14 @@ class Kohorte:
             self.gruppe[l] = idx
         self._stand = (len(self.ws.aussprache), sum(self.ws.haeufig.values()))
 
-    def bewerten(self, gehoert, fertig, vorher=None, erwartet=None, oben=5):
-        """gehoert: Laute bisher; fertig: Wortgrenze schon gehört. -> [(wort, sicherheit)] beste zuerst."""
+    def bewerten(self, gehoert, fertig, vorher=None, erwartet=None, oben=5, abweichung=False):
+        """gehoert: Laute bisher; fertig: Wortgrenze schon gehört. -> [(wort, sicherheit)] beste zuerst.
+        abweichung: zusätzlich, wie schlecht selbst das beste Wort passt (je Laut, 0 = genau)."""
+        r = self._bewerten(gehoert, fertig, vorher, erwartet, oben)
+        return r if not abweichung else (r, self._abw)
+
+    def _bewerten(self, gehoert, fertig, vorher, erwartet, oben):
+        self._abw = 9.0
         if not gehoert:
             return []
         self._index()
@@ -157,5 +173,6 @@ class Kohorte:
                     lp[r] = math.log(self.ws.vorwissen(w, vorher, erwartet))
         punkte = lp - self.schaerfe * k
         beste = np.argsort(-punkte)[:oben]
+        self._abw = float(k[beste[0]]) / max(1, len(gehoert))
         z = np.exp(punkte - punkte.max()).sum()
         return [(self.woerter[idx[r]], float(np.exp(punkte[r] - punkte.max()) / z)) for r in beste]

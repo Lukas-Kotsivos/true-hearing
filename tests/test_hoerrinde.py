@@ -49,3 +49,18 @@ class TestKohorte(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestNeuesWort(unittest.TestCase):
+    def test_unbekanntes_wort_wird_erkannt_und_gelernt(self):
+        ws = Wortschatz(WOERTER)
+        k = Kohorte(ws)
+        laute = ["k", "a", "r", "a", "f", "e", "l"]                   # "Karafel": nie gehört
+        _, abw = k.bewerten(laute, True, abweichung=True)
+        self.assertGreater(abw, 0.35)                                 # passt zu keinem bekannten Wort
+        name = ws.neues_wort(laute)
+        r, abw2 = k.bewerten(laute, True, abweichung=True)
+        self.assertEqual(r[0][0], name)                               # nach einmal Hören erkannt
+        self.assertLess(abw2, 0.05)
+        r, _ = k.bewerten(["g", "a", "r", "a", "f", "e", "l"], True, abweichung=True)
+        self.assertEqual(r[0][0], name)                               # auch leicht anders ausgesprochen

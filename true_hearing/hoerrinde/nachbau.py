@@ -12,6 +12,7 @@ from .kohorte import Kohorte
 from .laute import ZEICHEN, GRENZE, NR
 from .merkmale import Hoerrinde, huellen_log, zusammensetzen, TAKT
 
+NEU_AB = 0.35                       # passt selbst das beste bekannte Wort schlechter (je Laut), ist es ein neues Wort
 VORLAUF_S = 0.1                     # Schneckenfilter brauchen etwas Vergangenheit (Einschwingen)
 
 
@@ -75,8 +76,17 @@ class Nachbau:
     def _wort_fertig(self):
         if not self.wort_laute:
             return
-        k = self.kohorte.bewerten(self.wort_laute, True, self.vorher, self.erwartet, oben=3)
-        if k:
+        k, abw = self.kohorte.bewerten(self.wort_laute, True, self.vorher, self.erwartet, oben=3, abweichung=True)
+        if len(self.wort_laute) >= 2 and abw > NEU_AB:
+            # Kein bekanntes Wort passt, aber die Hörrinde hat eine Wortgrenze gehört (aus Betonung, Silben und
+            # Lautfolgen, ohne Wörterbuch): ein neues Wort. Als Lautfolge festhalten und sofort lernen; beim nächsten
+            # Mal wird es erkannt. Die Schreibweise kann später aus dem Gespräch kommen.
+            name = self.kohorte.ws.neues_wort(self.wort_laute)
+            self.melden({"art": "wort", "wort": name, "neu": True, "sicherheit": 1.0, "laute": " ".join(self.wort_laute),
+                         "t": round(self.t, 2), "kandidaten": [[w, round(s, 2)] for w, s in k[:2]]})
+            self.vorher = name
+            self.woerter.append(name)
+        elif k:
             self.melden({"art": "wort", "wort": k[0][0], "sicherheit": round(k[0][1], 2),
                          "laute": " ".join(self.wort_laute), "t": round(self.t, 2),
                          "kandidaten": [[w, round(s, 2)] for w, s in k[1:]]})
