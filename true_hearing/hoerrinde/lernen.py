@@ -126,15 +126,15 @@ def abstand(a, b):
     return d[len(b)]
 
 
-def pruefen(netz, xs, ys):
+def pruefen(netz, xs, ys, dev="cpu"):
     import torch
     netz.eval()
     fehler = n = 0
     gfehler = gn = 0
     with torch.no_grad():
         for x, y in zip(xs, ys):
-            laut, _, _ = netz(torch.from_numpy(voll(x))[None])
-            h = gieriger_text(torch.softmax(laut[0], -1).numpy())
+            laut, _, _ = netz(torch.from_numpy(voll(x))[None].to(dev))
+            h = gieriger_text(torch.softmax(laut[0], -1).cpu().numpy())
             y = list(y)
             ohne = [z for z in y if z != NR[GRENZE]]
             fehler += abstand([z for z in h if z != NR[GRENZE]], ohne)
@@ -148,6 +148,9 @@ def pruefen(netz, xs, ys):
 def lernen(ordner, modell, minuten=60.0, pruef_anteil=0.05, faeden=None, pruef_namen=None):
     import torch
     torch.set_num_threads(int(faeden or os.environ.get("HOERRINDE_FAEDEN", "8")))
+    dev = os.environ.get("HOERRINDE_GERAET", "cpu")          # "cuda" = Grafikkarte (bei AMD über ROCm)
+    if dev != "cpu":
+        torch.cuda.set_per_process_memory_fraction(float(os.environ.get("HOERRINDE_VRAM_ANTEIL", "0.35")))
     random.seed(1)
     torch.manual_seed(1)
     xs, ys, namen = laden(ordner)
@@ -164,9 +167,10 @@ def lernen(ordner, modell, minuten=60.0, pruef_anteil=0.05, faeden=None, pruef_n
     if os.path.exists(modell):
         netz.load_state_dict(torch.load(modell, map_location="cpu"))
         print("weiter mit", modell)
+    netz.to(dev)
     opt = torch.optim.AdamW(netz.parameters(), lr=2e-3, weight_decay=1e-4)
     ctc = torch.nn.CTCLoss(blank=0, zero_infinity=True)
-    mk_tab = torch.tensor([merkmale(z) if z in LAUTE else [0.0] * 16 for z in ZEICHEN])
+    mk_tab = torch.tensor([merkmale(z) if z in LAUTE else [0.0] * 16 for z in ZEICHEN]).to(dev)
     ende = time.time() + minuten * 60
     schritt, bestes, verlauf = 0, 9.9, []
     lern.sort(key=lambda i: len(xs[i]))
@@ -178,13 +182,14 @@ def lernen(ordner, modell, minuten=60.0, pruef_anteil=0.05, faeden=None, pruef_n
                 break
             T = max(len(xs[i]) for i in st)
             x = torch.from_numpy(stapel_voll([xs[i] for i in st]))
-            x = x * (1 + 0.1 * torch.randn(len(st), 1, 1)) + 0.05 * torch.randn_like(x)   # leichte Unterschiede
+            x = x.to(dev)
+            x = x * (1 + 0.1 * torch.randn(len(st), 1, 1, device=dev)) + 0.05 * torch.randn_like(x)   # leichte Unterschiede
             tl = torch.tensor([len(xs[i]) for i in st])
             y = torch.cat([torch.from_numpy(ys[i].astype(np.int64)) for i in st])
             yl = torch.tensor([len(ys[i]) for i in st])
             laut, mk, _ = netz(x)
             lp = torch.log_softmax(laut, -1)
-            verlust = ctc(lp.transpose(0, 1), y, tl, yl)
+            verlust = ctc(lp.transpose(0, 1), y.to(dev), tl, yl)
             if schritt > 1500:                              # selbst zuordnen, dann Merkmale je Zeitpunkt lernen
                 with torch.no_grad():
                     ziel = lp.argmax(-1)
@@ -198,16 +203,16 @@ def lernen(ordner, modell, minuten=60.0, pruef_anteil=0.05, faeden=None, pruef_n
             opt.step()
             schritt += 1
             if schritt % 200 == 0:
-                lf, gf = pruefen(netz, [xs[i] for i in pr[:300]], [ys[i] for i in pr[:300]])
+                lf, gf = pruefen(netz, [xs[i] for i in pr[:300]], [ys[i] for i in pr[:300]], dev)
                 verlauf.append({"schritt": schritt, "verlust": round(float(verlust.detach()), 3), "lautfehler": round(lf, 3),
                                 "grenzfehler": round(gf, 3), "min": round((time.time() - ende) / 60 + minuten, 1)})
                 print(json.dumps(verlauf[-1]), flush=True)
                 if lf < bestes:
                     bestes = lf
-                    torch.save(netz.state_dict(), modell)
-    lf, gf = pruefen(netz, [xs[i] for i in pr], [ys[i] for i in pr])
+                    torch.save({k: v.cpu() for k, v in netz.state_dict().items()}, modell)
+    lf, gf = pruefen(netz, [xs[i] for i in pr], [ys[i] for i in pr], dev)
     if lf < bestes:
-        torch.save(netz.state_dict(), modell)
+        torch.save({k: v.cpu() for k, v in netz.state_dict().items()}, modell)
     print("ENDE lautfehler", round(min(lf, bestes), 3), "grenzfehler", round(gf, 3), flush=True)
     return verlauf
 
