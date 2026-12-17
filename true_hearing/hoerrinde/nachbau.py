@@ -10,7 +10,7 @@ import numpy as np
 from ..ohr import Schnecke
 from .kohorte import Kohorte
 from .laute import ZEICHEN, GRENZE, NR
-from .merkmale import Hoerrinde, huellen_log, zusammensetzen, TAKT
+from .merkmale import Hoerrinde, boden_folgen, huellen_log, zusammensetzen, TAKT
 
 NEU_AB = 0.35                       # passt selbst das beste bekannte Wort schlechter (je Laut), ist es ein neues Wort
 VORLAUF_S = 0.1                     # Schneckenfilter brauchen etwas Vergangenheit (Einschwingen)
@@ -46,11 +46,10 @@ class Nachbau:
         vorlauf = self.vor[-int(VORLAUF_S * self.rate) // schritt * schritt:]
         log = huellen_log(np.concatenate([vorlauf, neu]), self.rate, self.schnecke)[:, -n:]
         self.vor = np.concatenate([self.vor, neu])[-int(VORLAUF_S * self.rate):]
-        m = float(np.median(log))
-        # Gewöhnung an die Lautstärke über einige Sekunden (wie die Regelung im Innenohr)
-        self.bezug = m if self.bezug is None else self.bezug + (m - self.bezug) * min(1.0, n / 300)
-        eing = zusammensetzen(log, self.bezug, self.letzte_spalte)
-        self.letzte_spalte = log[:, -1] - self.bezug
+        # Dauergeräusch je Ort mitverfolgen und abziehen (Gewöhnung im Innenohr, gesteuert vom Hirnstamm)
+        boden, self.bezug = boden_folgen(log, self.bezug)
+        eing = zusammensetzen(log, boden, self.letzte_spalte)
+        self.letzte_spalte = log[:, -1] - boden[:, -1]
         p, _ = self.rinde.hoeren(eing)
         for k in p.argmax(-1):
             self.t += 1 / TAKT

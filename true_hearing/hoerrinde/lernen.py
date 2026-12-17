@@ -17,7 +17,7 @@ import time
 import numpy as np
 
 from .laute import ZEICHEN, LAUTE, GRENZE, NR, satz_zu_zeichen, merkmale
-from .merkmale import huellen_log, zusammensetzen, netz_bauen
+from .merkmale import boden_folgen, huellen_log, zusammensetzen, netz_bauen
 
 
 def wav_lesen(pfad, rate=16000):
@@ -71,10 +71,39 @@ def laden(ordner):
     return xs, ys, namen
 
 
-def voll(x):
+def mit_laerm(log, rng=np.random):
+    """Alltagsgeräusch dazumischen (wie ein Kind, das nie in Stille lernt): Dauerrauschen mit zufälliger Klangfarbe
+    und schwankendem Pegel, 0 bis 20 dB unter der Sprache. Hüllen-Leistungen addieren sich. log (64, T)."""
+    C, T = log.shape
+    farbe = np.cumsum(rng.randn(C)) * 0.3
+    farbe -= farbe.mean()
+    schwank = np.repeat(rng.randn(T // 25 + 1) * 0.5, 25)[:T]
+    pegel = np.percentile(log, 80) - rng.uniform(0, 20) / 8.7      # dB -> natürlicher Log der Hülle (~ Amplitude^0,3)
+    rausch = pegel + farbe[:, None] + schwank[None, :] + rng.randn(C, T) * 0.3
+    return np.logaddexp(log, rausch)
+
+
+def voll(x, laerm=False, rng=np.random):
     """Gespeicherte Hüllen (Zeit, 64) -> Eingang der Hörrinde (Zeit, 128) mit Gewöhnung und Neueinsatz-Spur."""
     log = x.astype(np.float32).T
-    return zusammensetzen(log, np.median(log))
+    if laerm:
+        log = mit_laerm(log, rng)
+    return zusammensetzen(log, boden_folgen(log)[0])
+
+
+def stapel_voll(liste, laerm_anteil=0.5):
+    """Wie voll(), aber für einen ganzen Stapel auf einmal (Gewöhnung für alle Sätze gemeinsam gerechnet)."""
+    T = max(len(x) for x in liste)
+    logs = np.zeros((len(liste), 64, T), np.float32)
+    for b, x in enumerate(liste):
+        l = x.astype(np.float32).T
+        if random.random() < laerm_anteil:
+            l = mit_laerm(l)
+        logs[b, :, :l.shape[1]] = l
+        logs[b, :, l.shape[1]:] = l[:, -1:]                       # auffüllen (hinten, stört nichts davor)
+    boden, _ = boden_folgen(logs.reshape(-1, T))
+    boden = boden.reshape(len(liste), 64, T)
+    return np.stack([zusammensetzen(logs[b], boden[b]) for b in range(len(liste))])
 
 
 def gieriger_text(p):
@@ -148,11 +177,8 @@ def lernen(ordner, modell, minuten=60.0, pruef_anteil=0.05, faeden=None, pruef_n
             if time.time() >= ende:
                 break
             T = max(len(xs[i]) for i in st)
-            x = torch.zeros(len(st), T, 128)
-            for b, i in enumerate(st):
-                xi = torch.from_numpy(voll(xs[i]))
-                xi = xi * (1 + 0.1 * torch.randn(1)) + 0.05 * torch.randn_like(xi)   # leichte Unterschiede wie im Alltag
-                x[b, :len(xi)] = xi
+            x = torch.from_numpy(stapel_voll([xs[i] for i in st]))
+            x = x * (1 + 0.1 * torch.randn(len(st), 1, 1)) + 0.05 * torch.randn_like(x)   # leichte Unterschiede
             tl = torch.tensor([len(xs[i]) for i in st])
             y = torch.cat([torch.from_numpy(ys[i].astype(np.int64)) for i in st])
             yl = torch.tensor([len(ys[i]) for i in st])

@@ -29,9 +29,26 @@ def huellen_log(ton, rate=16000, schnecke=None):
     return np.log(huelle + 1e-3)
 
 
-def zusammensetzen(log, bezug, vorher=None):
-    """Hüllen minus Gewöhnungspegel, dazu die Neueinsatz-Spur (steigender Pegel je Ort)."""
-    log = log - bezug                                       # Lautstärke-Gewöhnung (wie die äußeren Haarzellen, grob)
+HOCH_JE_TAKT = 0.003                # wie schnell sich das Ohr an einen lauter werdenden Dauerton gewöhnt (~3 s)
+
+
+def boden_folgen(log, boden=None):
+    """Dauergeräusch je Schneckenort mitverfolgen (Lüfter, Brummen, Rauschen): fällt der Pegel, folgt der Boden sofort,
+    steigt er, nur langsam. So hebt sich alles Neue, vor allem Sprache, ab. Im Ohr macht das die Rückmeldung vom
+    Hirnstamm an die äußeren Haarzellen (olivocochleäres System), die Dauerrauschen dämpft.
+    log (64, T) -> (Boden (64, T), letzter Boden (64,))"""
+    b = log[:, :30].min(axis=1) if boden is None else boden.copy()
+    aus = np.empty_like(log)
+    for t in range(log.shape[1]):
+        x = log[:, t]
+        b = np.where(x < b, x, b + HOCH_JE_TAKT * (x - b))
+        aus[:, t] = b
+    return aus, b
+
+
+def zusammensetzen(log, boden, vorher=None):
+    """Hüllen über dem Dauergeräusch je Ort, dazu die Neueinsatz-Spur (steigender Pegel je Ort)."""
+    log = log - boden
     erst = log[:, :1] if vorher is None else vorher[:, None]
     einsatz = np.maximum(np.diff(log, axis=1, prepend=erst), 0)
     return np.concatenate([log, einsatz * 4], axis=0).T.astype(np.float32)
@@ -40,7 +57,7 @@ def zusammensetzen(log, bezug, vorher=None):
 def eingang(ton, rate=16000, schnecke=None):
     """Schwingung -> (Zeit, 128): gestauchte Hüllen je Ort + Neueinsatz je Ort (ganzer Satz auf einmal)."""
     log = huellen_log(ton, rate, schnecke)
-    return zusammensetzen(log, np.median(log))
+    return zusammensetzen(log, boden_folgen(log)[0])
 
 
 def _torch():
