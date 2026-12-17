@@ -1,12 +1,13 @@
 # Arbeitsliste
 
-[English](PROGRESS.md) · Stand: 16.12.2026
+[English](PROGRESS.md) · Stand: 17.12.2026
 
 ## Gerade in Arbeit
 
 - Selbstkorrekturen mit gesprochenen Sätzen messen; wer mit wem redet, in echten Gruppengesprächen.
 - Mehrere reden gleichzeitig: Überlappung zuordnen, eine bekannte Stimme gezielt herausziehen.
-- Animas eigene Sprechmelodie Silbe für Silbe formen (Tonhöhe, Lautstärke, Länge), zuerst als Hörproben.
+- Animas Sprechmelodie: ein durchgehender Erzeugungsstrom je Redebeitrag, Text wird angehängt, statt nachträglich zu formen (klang schlechter).
+- Ihr eigenes Echo und Husten: Korrekturen im Alltag prüfen.
 - Melodie-Gedächtnis: Takt und Grundschlag als eigene Stufe.
 - Sprechen und Hören gleichzeitig (wie beim Menschen: eigene Stimme erkennen, unterbrochen werden, zuhören beim Reden).
 - Einbau als Hörmodul in Animas Testfeld.
@@ -15,6 +16,12 @@
 
 | Datum | Problem | Lösung | Ergebnis | Status |
 |---|---|---|---|---|
+| 16.12.2026 | Animas Sprechmelodie nachträglich formen (Tonhöhe je Silbe, Naht zwischen Stücken) | Tonhöhe nach dem Erzeugen verschieben (PSOLA, höchstens 3 Halbtöne), dazu ein Sprechplan über Stücke | Nahtsprung Median 6,6 → 1,4 Halbtöne, Lautstärke-Streuung 3,9 → 0,6 dB (10 Stücke), im Hörtest aber deutlich schlechter als die unbearbeitete Stimme (Sprünge, unnatürlich) | verworfen |
+| 16.12.2026 | Ihre eigene Stimme aus dem Lautsprecher zählte als Dazwischenreden | Echo-Verzögerung über Korrelation der Lautstärkeverläufe (−1 bis +3 s), Dämpfung nur aus Rahmen, in denen beide klingen, Uhr läuft zwischen Mikrofon-Stücken weiter; Dazwischenreden erst 10 dB über dem erwarteten Echo; solange die Verzögerung unbestätigt ist, gilt das lauteste mögliche Echo | Nächtliche Proben 1 bis 4: anfangs zwei bis drei falsche Unterbrechungen je Probe; ab Probe 4 wird sie nicht mehr abgeschnitten; im Alltag noch vereinzelt, letzte Korrektur wird geprüft | in Arbeit |
+| 16.12.2026 | Ihr Echo und kurze Füllwörter galten als andere oder neue Personen | Efferenzkopie: solange sie spricht und niemand lauter ist als ihr erwartetes Echo, ist es sie; ein Stimmabdruck wird nie aus Gehörtem gelernt, in dem sie mitklingt | Probe 4: ihre eigene Stimme jedes Mal als ihre erkannt | gelöst |
+| 16.12.2026 | Husten während ihrer Antwort unterbrach sie | Laute rauschartige Rahmen zählen als Husten; Sprache braucht mindestens die Hälfte stimmhafte Rahmen | | in Arbeit |
+| 16.12.2026 | Eine heisere Stimme zerfiel in mehrere Unbekannte, sie zählte drei Personen und schwieg | Eine unbekannte Stimme zählt erst ab zwei Stücken von mindestens 1,5 s als weitere Person | | gelöst |
+| 16.12.2026 | Falsch verstandene Wörter wurden nur langsam gelernt (aus Uneinigkeit von schnellem und genauem Erkenner) | Die eigene Berichtigung der sprechenden Person wird sofort gelernt; Ton und richtiger Text werden für spätere Anpassung aufgehoben; eine feste Sitzungsperson lernt nur, wenn der Stimmabdruck sie auch erkennt | | gelöst |
 | 16.12.2026 | Husten zählte als Dazwischenreden oder Redeende | Kurze Phrasen fast ohne stimmhafte Rahmen werden als Husten gemeldet und verworfen | 0 von 43 Sprachphrasen verworfen | gelöst |
 | 15.12.2026 | Froh oder traurig: aus der Stimme nicht gehört | Gefühlsmodell (Dimensionen) auf dem Prozessor, einmal je Redebeitrag | Freude gegen Trauer AUC 0,82, gegen Ärger 0,67 (EmoDB) | gelöst |
 | 15.12.2026 | Wer spricht? | Stimmabdruck je Phrase, bekannte und unbekannte Stimmen; geprüft, ob eine eigene Durchschnittsstimme hilft (wie im Gehirn) | Gleichfehlerrate 4,1 %, mit eigener Durchschnittsstimme 5,9 %, daher nicht genutzt | gelöst |

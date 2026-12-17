@@ -1,12 +1,13 @@
 # Progress
 
-[Deutsch](PROGRESS.de.md) · Status: 2026-12-16
+[Deutsch](PROGRESS.de.md) · Status: 2026-12-17
 
 ## Currently in progress
 
 - Measure self-repairs with spoken sentences; who is talking to whom in real group conversations.
 - Several people talking at once: assign overlapping speech, pull out one known voice.
-- Shaping Anima's own speech syllable by syllable (pitch, loudness, length), first as listening samples.
+- Anima's speech melody: one continuous generation stream per turn with text appended, instead of reshaping afterwards (reshaping sounded worse).
+- Her own echo and coughing: check the fixes in daily use.
 - Melody memory: beat and metre as a separate stage.
 - Speaking and listening at the same time (as in humans: recognise one's own voice, be interrupted, listen while talking).
 - Integration as the hearing module of Anima's test bench.
@@ -15,6 +16,12 @@
 
 | Date | Problem | Solution | Result | Status |
 |---|---|---|---|---|
+| 2026-12-16 | Reshaping Anima's speech melody afterwards (pitch per syllable, seam between chunks) | Pitch shifting after synthesis (PSOLA, at most 3 semitones) plus a speech plan across chunks | Seam jump median 6.6 → 1.4 semitones, loudness spread 3.9 → 0.6 dB (10 chunks), but in the listening test clearly worse than the unprocessed voice (jumps, unnatural) | dropped |
+| 2026-12-16 | Her own voice from the loudspeaker counted as someone interrupting | Echo delay found by correlating loudness curves (−1 to +3 s), damping only from frames where both sound, clock keeps running between microphone chunks; interruption only 10 dB above the expected echo; while the delay is unconfirmed, the loudest possible echo is assumed | Night test runs 1 to 4: two to three false interruptions per run at first; from run 4 on she is no longer cut off; a few false interruptions remained in daily use, latest fix being checked | in progress |
+| 2026-12-16 | Her echo and short filler words were taken for other or new people | Efference copy: while she speaks and nobody is louder than her expected echo, it is her; a voice print is never learned from sound in which she is audible | Run 4: her own voice recognised as hers every time | solved |
+| 2026-12-16 | A cough during her answer interrupted her | Loud noise-like frames count as coughing; speech needs at least half voiced frames | | in progress |
+| 2026-12-16 | A hoarse voice split into several unknown speakers, she counted three people and fell silent | An unknown voice only counts as a further person after two pieces of at least 1.5 s | | solved |
+| 2026-12-16 | Misheard words were only learned slowly (from disagreement between fast and exact recogniser) | The speaker's own correction is learned at once; sound and correct text are kept for later adaptation; a fixed session speaker only learns if the voice print agrees | | solved |
 | 2026-12-16 | A cough counted as interruption or end of turn | Short phrases with almost no voiced frames are reported as coughing and dropped | 0 of 43 speech phrases dropped | solved |
 | 2026-12-15 | Joyful or sad: not heard from the voice | Dimensional emotion model on the CPU, once per turn | joy vs sadness AUC 0.82, vs anger 0.67 (EmoDB) | solved |
 | 2026-12-15 | Who is speaking? | Voice print per phrase, known and unknown voices; tested whether an own average voice helps (as in the brain) | equal error rate 4.1 %, with own average voice 5.9 %, so not used | solved |
