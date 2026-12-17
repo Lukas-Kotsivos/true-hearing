@@ -19,7 +19,7 @@ _S = None
 
 def _eins(arg):
     global _S
-    roh, text, sprecher = arg
+    roh, text, sprecher, vorsilbe = arg
     if _S is None:
         from ..ohr import Schnecke
         _S = Schnecke()
@@ -34,15 +34,15 @@ def _eins(arg):
     x = huellen_log(ton, schnecke=_S).T.astype(np.float16)
     if len(x) < 2 * len(y):
         return None
-    return x, np.array(y, np.int16), f"mls{sprecher}"
+    return x, np.array(y, np.int16), f"{vorsilbe}{sprecher}"
 
 
-def aufbereiten(parquet, ziel, kerne=10, je_datei=500):
+def aufbereiten(parquet, ziel, kerne=10, je_datei=500, vorsilbe="mls"):
     import pyarrow.parquet as pq
     os.makedirs(ziel, exist_ok=True)
     nr = len([f for f in os.listdir(ziel) if f.startswith("teil_")])
     t = pq.read_table(parquet, columns=["audio", "transcript", "speaker_id"])
-    zeilen = [(a["bytes"], tx, sp) for a, tx, sp in zip(t.column("audio").to_pylist(), t.column("transcript").to_pylist(),
+    zeilen = [(a["bytes"], tx, sp, vorsilbe) for a, tx, sp in zip(t.column("audio").to_pylist(), t.column("transcript").to_pylist(),
                                                          t.column("speaker_id").to_pylist())]
     del t
     print(parquet, len(zeilen), "Sätze", flush=True)
@@ -67,4 +67,5 @@ def _speichern(ziel, nr, teil):
 
 
 if __name__ == "__main__":
-    aufbereiten(sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 10)
+    aufbereiten(sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 10,
+                vorsilbe=sys.argv[4] if len(sys.argv) > 4 else "mls")
