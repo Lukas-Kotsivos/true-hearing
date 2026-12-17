@@ -130,6 +130,7 @@ class HoerStrom:
         self.laut_bis = 0                           # Phrasen-Länge beim letzten lauten Rahmen
         self.hypo_bis = -1                          # Phrasen-Länge, die die letzte Erkennung gehört hat
         self.hypo_text = ""
+        self.ws_alt = None                          # schlafen gelegtes Wortfeld (meldet noch Nachzügler)
         self.ws = None                              # laufendes fortlaufendes Wortfeld (hört durchgehend mit)
         self.ws_woerter = []                        # fertige Wörter des laufenden Redebeitrags
         self.ws_alle_n = 0                          # so viele Wörter hat das Wortfeld insgesamt geliefert
@@ -174,6 +175,7 @@ class HoerStrom:
         self.echo_mic, self.echo_ref, self.echo_d, self.echo_g = [], [], None, None
         self.echo_sicher = False                            # Verzögerung in DIESER Äußerung bestätigt?
         self.ueber_rausch = 0.0                             # laut, aber rauschhaft (Husten) im laufenden Stück
+        self.ende_geprueft = False                          # Wortlaut des letzten Endes genau nachgeprüft
         self.ende_eigen = False                             # letzter Redebeitrag war ihr eigenes Echo
         self.wechsel = Wechsel(self.melden, lambda: self._grenzton(self.phrase), self._wortlage)
 
@@ -266,6 +268,7 @@ class HoerStrom:
                 self._ende_pruefen()
             elif self.ws is not None and self.stille_s > 5.0:
                 ws, self.ws = self.ws, None                      # lange Stille: Wortfeld schlafen legen (spart Rechenzeit)
+                self.ws_alt = ws
                 threading.Thread(target=ws.schluss, daemon=True).start()
 
     def _ws_melden(self, m):
@@ -289,9 +292,17 @@ class HoerStrom:
         self.ws_woerter = fertig
         self._sinn_pruefen(fertig)
         self.ws_text = " ".join(alle)
-        if self.ende_gemeldet and not self.spricht and self.ws_text != self.letztes_ende and not self.ende_eigen:
-            self.letztes_ende = self.ws_text                     # Nachzügler nach dem Ende
-            self.melden(_reparatur({"art": "ende_ergaenzt", "text": self.letztes_ende}, self._mit_zoegern))
+        if self.ende_gemeldet and not self.spricht:
+            # Nachzügler nach dem Ende: erst melden, wenn das Wortfeld den Beitrag ganz gehört hat und kein Wort mehr
+            # offen ist (Probe 17.12.: nach Überlastung kam sonst Buchstabe für Buchstabe ein "ende_ergaenzt"), und
+            # nie über einen schon genau nachgeprüften Wortlaut schreiben
+            # (das Wortfeld kann schon schlafen gelegt sein und arbeitet in schluss() den Rest ab: Zeit aus der Meldung)
+            verz = getattr(self.ws if self.ws is not None else self.ws_alt, "verzoegerung_ms", 0) / 1000
+            durch = not offen and m.get("gehoert_bis_s", 0.0) + self.ws_start >= self.laut_ende_s + verz - 0.05
+            if durch and not self.ende_geprueft and not self.ende_eigen and self.ws_text.strip() \
+                    and _woerter(self.ws_text) != _woerter(self.letztes_ende):
+                self.letztes_ende = self.ws_text
+                self.melden(_reparatur({"art": "ende_ergaenzt", "text": self.letztes_ende}, self._mit_zoegern))
             return
         self.hypo = alle
         self.melden({"art": "teil", "text": self.ws_text, "fest": len(fertig),
@@ -855,6 +866,8 @@ class HoerStrom:
                 u = unterschiede(self.letztes_ende, neu)
                 if u:
                     m["unsicher"] = u                            # hier waren schneller und genauer Weg uneins
+                self.letztes_ende = neu
+                self.ende_geprueft = True
                 self.melden(_reparatur(m, self._mit_zoegern))
 
     def _grenzton(self, ton):
@@ -903,6 +916,18 @@ class HoerStrom:
             self.ende_zeit = self.zeit_s
             self.letztes_ende = self.ws_text if self.ws is not None else " ".join(self.phrasen).strip()
             self.letztes_ende_roh = self.letztes_ende
+            self.ende_geprueft = False
+            geprueft_text = " ".join(self.phrasen).strip()
+            if self.phrasen and len(self.geprueft) >= len(self.phrasen) and geprueft_text:
+                # Die genaue Nachprüfung war schon vor dem Ende fertig (Probe 17.12.: das fortlaufende Wortfeld hing
+                # nach dem Start, "ende" ging leer raus, obwohl der richtige Wortlaut längst da war). Dann gilt sie,
+                # und es lernt hier statt später in _nachpruefen
+                if self._anpassung_passt() and self.letztes_ende_roh.strip():
+                    self.anpassung.lernen(unterschiede(self.letztes_ende_roh, geprueft_text))
+                self.letztes_ende = geprueft_text
+                self.ende_geprueft = True
+            elif self.ws is not None and not self.letztes_ende.strip() and geprueft_text:
+                self.letztes_ende = geprueft_text                # fortlaufendes Wortfeld leer: schneller Phrasentext
             angepasst = []
             if self._anpassung_passt():
                 self.letztes_ende, angepasst = self.anpassung.anwenden(self.letztes_ende)

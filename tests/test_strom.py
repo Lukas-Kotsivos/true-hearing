@@ -97,6 +97,52 @@ class TestStromFortlaufend(unittest.TestCase):
             s.hinein(y[i:i + 320])
         return m
 
+    def test_stummes_wortfeld_nimmt_die_nachpruefung(self):
+        """Probe 17.12.: fortlaufendes Wortfeld lieferte nach dem Start nichts, die genaue Nachprüfung hatte den
+        Wortlaut schon vor dem Ende. Dann darf "ende" nicht leer sein."""
+        class Stumm(ScheinStrom):
+            def hinein(self, r):
+                self.n += len(r)
+                self.gehoert_bis = max(0.0, self.n / R - 0.3)
+                self.melden({"text": "", "roh": "", "gehoert_bis_s": self.gehoert_bis})
+        m = []
+        s = HoerStrom(strom=Stumm, melden=m.append, genau=lambda ton, rate: "Hey Anima, wie geht's dir?",
+                      hintergrund=False)
+        y = np.concatenate([np.zeros(int(0.7 * R), np.float32), stimme(), np.zeros(4 * R, np.float32)])
+        y = y + np.random.default_rng(2).standard_normal(len(y)).astype(np.float32) * 0.001
+        for i in range(0, len(y), 320):
+            s.hinein(y[i:i + 320])
+        ende = [x for x in m if x["art"] == "ende"]
+        self.assertTrue(ende)
+        self.assertEqual(ende[0]["text"], "Hey Anima, wie geht's dir?")
+        self.assertNotIn("ueberlastet", ende[0])
+
+    def test_spaetes_wortfeld_ergaenzt_einmal_statt_buchstabenweise(self):
+        """Probe 17.12.: Wortfeld hinkte nach Überlastung Sekunden hinterher, danach kam Buchstabe für Buchstabe
+        ein "ende_ergaenzt". Jetzt erst, wenn es den Beitrag ganz gehört hat."""
+        satz = " ".join(WOERTER) + "."
+        class Spaet(ScheinStrom):
+            def hinein(self, r):
+                self.n += len(r)
+                self.gehoert_bis = max(0.0, self.n / R - 8.0)
+                k = min(len(satz), int(self.gehoert_bis / 1.9 * len(satz)))
+                self.melden({"text": satz[:k], "roh": satz[:k], "gehoert_bis_s": self.gehoert_bis})
+
+            def schluss(self):                                  # wie WortStrom: Rest abarbeiten, Stück für Stück
+                for _ in range(int(9 * R / 320)):
+                    self.hinein(np.zeros(320, np.float32))
+        m = []
+        s = HoerStrom(strom=Spaet, melden=m.append, hintergrund=False)
+        y = np.concatenate([np.zeros(int(0.7 * R), np.float32), stimme(), np.zeros(12 * R, np.float32)])
+        y = y + np.random.default_rng(2).standard_normal(len(y)).astype(np.float32) * 0.001
+        for i in range(0, len(y), 320):
+            s.hinein(y[i:i + 320])
+        import time
+        time.sleep(1.0)                                         # schluss() läuft im Hintergrund
+        erg = [x for x in m if x["art"] == "ende_ergaenzt"]
+        self.assertEqual(len(erg), 1, [x["text"] for x in erg])
+        self.assertEqual(erg[0]["text"], satz)
+
     def test_allein_ist_alles_an_sie(self):
         ende = [x for x in self._ende_lauf() if x["art"] == "ende"]
         self.assertEqual(ende[0]["quelle"], "aussen")
