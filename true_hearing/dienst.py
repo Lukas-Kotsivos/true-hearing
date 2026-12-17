@@ -21,7 +21,7 @@
   POST /live/<id>/blick        {"auf_mich": true|false|null}: Kamera, sieht die Person sie an (später)
   POST /live/<id>/ende         Schluss: restliche Meldungen + Auswertung beider Hälften der ganzen Aufnahme
 Start: python3 -m true_hearing.dienst   (Port über TRUE_HEARING_PORT)"""
-import json, os, subprocess, threading, time, uuid
+import json, os, re, subprocess, threading, time, uuid
 from urllib.parse import parse_qs, urlparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -61,6 +61,95 @@ ABDRUCK = Abdruck(os.environ.get("TRUE_HEARING_STIMMABDRUCK") or os.path.join(
 STIMMEN = Stimmen(os.path.join(LAUFZEIT, "stimmen"))
 
 
+NACHBAU_ORDNER = os.path.join(os.path.expanduser("~/.local/true-hearing"), "hoerrinde")
+NACHBAU = {"wortschatz": None}
+LERNSTOFF_MAX_GB = float(os.environ.get("TRUE_HEARING_LERNSTOFF_GB", "3"))
+
+
+def _wortschatz():
+    """Wortschatz der nachgebauten Hörrinde: häufige deutsche Wörter plus Lukas' eigene Sätze (Wortfolgen)."""
+    if NACHBAU["wortschatz"] is None:
+        from .hoerrinde.kohorte import Wortschatz
+        ws = Wortschatz()
+        try:
+            from wordfreq import top_n_list, zipf_frequency
+            for w in top_n_list("de", 50000):
+                if w.isalpha():
+                    ws.dazu(w, 10 ** zipf_frequency(w, "de") / 1e3)
+        except ImportError:
+            pass
+        for f in ("saetze.txt",):
+            pfad = os.path.join(NACHBAU_ORDNER, f)
+            if os.path.exists(pfad):
+                ws.saetze_lernen(open(pfad, encoding="utf-8").read(), gewicht=50.0)
+        NACHBAU["wortschatz"] = ws
+    return NACHBAU["wortschatz"]
+
+
+class NachbauBegleiter:
+    """Die nachgebaute Hörrinde hört im Hintergrund mit (eigener Faden), ohne das Hören aufzuhalten. Ihre Wörter gehen
+    nur ins Hörprotokoll; bei jedem Redeende wird sie mit der heutigen Erkennung verglichen (Stufe 7: erst umschalten,
+    wenn sie gleich gut ist)."""
+
+    def __init__(self, e):
+        import queue
+        from .hoerrinde.nachbau import Nachbau
+        self.e, self.q, self.woerter = e, queue.Queue(maxsize=400), []
+        self.nb = Nachbau(os.path.join(NACHBAU_ORDNER, "hoerrinde.pt"), _wortschatz(), self._melden)
+        threading.Thread(target=self._lauf, daemon=True).start()
+
+    def _melden(self, m):
+        if m["art"] == "wort":
+            self.woerter.append(m["wort"])
+        if m["art"] in ("wort", "wort_vorab"):
+            _protokoll(self.e, [dict(m, art="_nachbau_" + m["art"])])
+
+    def _lauf(self):
+        while True:
+            art, x = self.q.get()
+            try:
+                if art == "ton":
+                    self.nb.hinein(x)
+                elif art == "erwartet":
+                    self.nb.erwarten(x)
+                elif art == "ende":
+                    self.nb.satz_ende()
+                    w, self.woerter = self.woerter, []
+                    lehrer = re.findall(r"[a-zäöüß]+", x.lower())
+                    from .hoerrinde.lernen import abstand
+                    _protokoll(self.e, [{"art": "_nachbau_vergleich", "lehrer": " ".join(lehrer), "nachbau": " ".join(w),
+                                         "wortfehler": round(abstand(w, lehrer) / max(1, len(lehrer)), 3)}])
+            except Exception as ex:                                 # der Nachbau darf das Hören nie stören
+                _protokoll(self.e, [{"art": "_nachbau_fehler", "fehler": repr(ex)[:200]}])
+
+    def geben(self, art, x=None):
+        try:
+            self.q.put_nowait((art, x))
+        except Exception:
+            pass                                                     # zu langsam: lieber auslassen als stauen
+
+
+def _lernstoff_speichern(ton, text):
+    """Gehörte Sätze anderer (nicht ihre eigene Stimme) mit genau geprüftem Wortlaut, nur auf diesem Rechner, für das
+    nächtliche Lernen der Hörrinde. Höchstens TRUE_HEARING_LERNSTOFF_GB (Standard 3 GB)."""
+    if os.environ.get("TRUE_HEARING_LERNSTOFF", "an") == "aus" or len(ton) < 16000 or len(text.split()) < 2:
+        return
+    ordner = os.path.join(LAUFZEIT, "lernstoff", time.strftime("%Y%m%d"))
+    os.makedirs(ordner, exist_ok=True)
+    gesamt = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(os.path.dirname(ordner)) for f in fs)
+    if gesamt > LERNSTOFF_MAX_GB * 1e9:
+        return
+    import wave
+    stempel = time.strftime("%H%M%S") + "-" + uuid.uuid4().hex[:4]
+    with wave.open(os.path.join(ordner, stempel + ".wav"), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes((np.clip(ton, -1, 1) * 32767).astype(np.int16).tobytes())
+    with open(os.path.join(ordner, stempel + ".txt"), "w", encoding="utf-8") as f:
+        f.write(text)
+
+
 def live_start(sprecher=None):
     global STROM_FABRIK
     from .strom import HoerStrom
@@ -74,6 +163,9 @@ def live_start(sprecher=None):
         m = dict(m)
         m["t"] = round(time.monotonic() - t0, 3)
         meldungen.append(m)
+        nb = LIVE.get(kennung, {}).get("nachbau")
+        if nb and m.get("art") == "ende" and m.get("quelle") == "aussen":
+            nb.geben("ende", m.get("text") or "")
     genau = (lambda a, r: WORTFELD(a, r)) if WORTFELD.erreichbar() else None
     anpassung = None
     if sprecher:
@@ -87,14 +179,20 @@ def live_start(sprecher=None):
             gefuehl = gefuehlston.bewerten
     if STROM_FABRIK:
         strom = HoerStrom(strom=STROM_FABRIK, genau=genau, melden=melden, anpassung=anpassung, stimmen=stimmen,
-                          anpassung_ordner=os.path.join(LAUFZEIT, "sprecher"), gefuehl=gefuehl)
+                          anpassung_ordner=os.path.join(LAUFZEIT, "sprecher"), gefuehl=gefuehl,
+                          lernstoff=_lernstoff_speichern)
     elif WORTFELD.erreichbar():
         strom = HoerStrom(schnell=lambda a, r: WORTFELD(a, r), melden=melden)
     else:
         return None
     for k in [k for k, v in LIVE.items() if time.monotonic() - v["start"] > 1800]:
         LIVE.pop(k, None)
-    LIVE[kennung] = {"strom": strom, "meldungen": meldungen, "gelesen": 0, "ton": [], "start": t0}
+    LIVE[kennung] = {"strom": strom, "meldungen": meldungen, "gelesen": 0, "ton": [], "start": t0, "id": kennung}
+    if os.environ.get("TRUE_HEARING_NACHBAU", "an") != "aus" and os.path.exists(os.path.join(NACHBAU_ORDNER, "hoerrinde.pt")):
+        try:
+            LIVE[kennung]["nachbau"] = NachbauBegleiter(LIVE[kennung])
+        except Exception as ex:
+            print("Nachbau der Hörrinde nicht gestartet:", repr(ex), flush=True)
     return kennung
 
 
@@ -287,6 +385,15 @@ class Anfrage(BaseHTTPRequestHandler):
                 _protokoll(e, [{"art": "_eigenton", "t": round(e["strom"].zeit_s, 3), "ab_s": round(ab, 3),
                                 "dauer_s": round(len(ton) / 16000, 3)}])
                 return self._senden(200, {"meldungen": live_neu(e)})
+            if len(teile) > 3 and teile[3] == "erwartet":
+                # Vorhersage von oben (Sprachzentren): {"woerter": {"wort": wahrscheinlichkeit, ...}}
+                try:
+                    w = json.loads(self.rfile.read(n) or b"{}").get("woerter") or {}
+                except (ValueError, AttributeError):
+                    return self._senden(400, {"fehler": "JSON {\"woerter\": {\"wort\": 0.3}} erwartet"})
+                if e.get("nachbau"):
+                    e["nachbau"].geben("erwartet", w)
+                return self._senden(200, {"nachbau": bool(e.get("nachbau"))})
             if len(teile) > 3 and teile[3] == "blick":
                 try:
                     e["strom"].blick_setzen(json.loads(self.rfile.read(n) or b"{}").get("auf_mich"))
@@ -297,6 +404,8 @@ class Anfrage(BaseHTTPRequestHandler):
                 x = np.frombuffer(self.rfile.read(n), dtype=np.int16).astype(np.float32) / 32768.0
                 e["ton"].append(x)
                 e["strom"].hinein(x)
+                if e.get("nachbau") and not e["strom"].selbst:
+                    e["nachbau"].geben("ton", x)
             if len(teile) > 3 and teile[3] == "ende":
                 e["strom"].schluss()
                 time.sleep(0.3)

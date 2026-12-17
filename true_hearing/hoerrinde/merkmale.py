@@ -19,17 +19,28 @@ from .laute import MERKMALE, ZEICHEN, LAUTE, merkmale
 TAKT = 100                      # Merkmale je Sekunde (10 ms), wie die Auflösung der Hörrinde für Laute
 
 
-def eingang(ton, rate=16000, schnecke=None):
-    """Schwingung -> (Zeit, 128): gestauchte Hüllen je Ort + Neueinsatz je Ort."""
+def huellen_log(ton, rate=16000, schnecke=None):
+    """Schwingung -> gestauchte Hüllen je Schneckenort, 100 je Sekunde: (64, Zeit), logarithmisch."""
     s = schnecke or Schnecke(rate=rate)
     hz = s(np.asarray(ton, np.float32))
     schritt = rate // TAKT
     n = hz.shape[1] // schritt
     huelle = hz[:, :n * schritt].reshape(hz.shape[0], n, schritt).mean(axis=2)
-    log = np.log(huelle + 1e-3)
-    log = log - np.median(log)                              # Lautstärke-Gewöhnung (wie die äußeren Haarzellen, grob)
-    einsatz = np.maximum(np.diff(log, axis=1, prepend=log[:, :1]), 0)
+    return np.log(huelle + 1e-3)
+
+
+def zusammensetzen(log, bezug, vorher=None):
+    """Hüllen minus Gewöhnungspegel, dazu die Neueinsatz-Spur (steigender Pegel je Ort)."""
+    log = log - bezug                                       # Lautstärke-Gewöhnung (wie die äußeren Haarzellen, grob)
+    erst = log[:, :1] if vorher is None else vorher[:, None]
+    einsatz = np.maximum(np.diff(log, axis=1, prepend=erst), 0)
     return np.concatenate([log, einsatz * 4], axis=0).T.astype(np.float32)
+
+
+def eingang(ton, rate=16000, schnecke=None):
+    """Schwingung -> (Zeit, 128): gestauchte Hüllen je Ort + Neueinsatz je Ort (ganzer Satz auf einmal)."""
+    log = huellen_log(ton, rate, schnecke)
+    return zusammensetzen(log, np.median(log))
 
 
 def _torch():

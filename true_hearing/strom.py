@@ -80,10 +80,12 @@ _KANTEN = np.unique(np.geomspace(4, 80, 13).astype(int))           # 250 Hz bis 
 class HoerStrom:
     def __init__(self, schnell=None, genau=None, melden=None, rate=RATE, pause_phrase_s=0.25, ende_sicher_s=0.35,
                  ende_unsicher_s=0.9, min_abstand_s=0.12, max_ohne_anstoss_s=0.45, uhr=time.monotonic,
-                 hintergrund=True, strom=None, anpassung=None, stimmen=None, anpassung_ordner=None, gefuehl=None):
+                 hintergrund=True, strom=None, anpassung=None, stimmen=None, anpassung_ordner=None, gefuehl=None,
+                 lernstoff=None):
         """schnell: Satz-Erkenner callable(ton, rate) -> Text, wird im Silbentakt angestoßen.
         strom: statt dessen ein fortlaufendes Wortfeld, callable(melden) -> Objekt mit hinein(), schluss(),
         gehoert_bis und verzoegerung_ms (z. B. wortfeld_strom.WortStrom). Es hört jeden Laut einmal mit."""
+        self.lernstoff = lernstoff                  # callable(ton, text): gehörte Sätze mit Wortlaut, Lernstoff der Hörrinde
         if schnell is None and strom is None:
             raise ValueError("schnell oder strom angeben")
         self.schnell, self.genau, self.strom_fabrik = schnell, genau, strom
@@ -856,6 +858,12 @@ class HoerStrom:
                          "rechen_s": round(self.uhr() - t0, 3)})
         liste[nr] = text
         geprueft.add(nr)
+        if self.lernstoff is not None and not self.selbst and self.zeit_s - len(ton) / self.rate > self.eigen_bis:
+            # Lernstoff für die nachgebaute Hörrinde: Satz einer anderen Person mit genau geprüftem Wortlaut
+            try:
+                self.lernstoff(ton, text)
+            except Exception:
+                pass
         if liste is not self.phrasen and len(geprueft) == len(liste):
             neu = " ".join(liste).strip()
             roh = getattr(self, "letztes_ende_roh", self.letztes_ende)
