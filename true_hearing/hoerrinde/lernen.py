@@ -17,7 +17,7 @@ import time
 import numpy as np
 
 from .laute import ZEICHEN, LAUTE, GRENZE, NR, satz_zu_zeichen, merkmale
-from .merkmale import eingang, netz_bauen
+from .merkmale import huellen_log, zusammensetzen, netz_bauen
 
 
 def wav_lesen(pfad, rate=16000):
@@ -41,7 +41,7 @@ def vorbereiten(liste, ordner, je_datei=400):
         y = satz_zu_zeichen(text)
         if len(ton) < 8000 or not y:
             continue
-        x = eingang(ton, schnecke=s).astype(np.float16)
+        x = huellen_log(ton, schnecke=s).T.astype(np.float16)       # (Zeit, 64); Neueinsatz-Spur erst beim Lernen
         if len(x) < 2 * len(y):
             continue
         teil["x"].append(x)
@@ -60,13 +60,21 @@ def vorbereiten(liste, ordner, je_datei=400):
 
 
 def laden(ordner):
+    """Alle aufbereiteten Teile eines oder mehrerer Ordner (durch Komma getrennt)."""
     xs, ys, namen = [], [], []
-    for f in sorted(glob.glob(os.path.join(ordner, "teil_*.npz"))):
-        d = np.load(f, allow_pickle=True)
-        xs += list(d["x"])
-        ys += list(d["y"])
-        namen += list(d["name"])
+    for o in ordner.split(","):
+        for f in sorted(glob.glob(os.path.join(o, "teil_*.npz"))):
+            d = np.load(f, allow_pickle=True)
+            xs += list(d["x"])
+            ys += list(d["y"])
+            namen += list(d["name"])
     return xs, ys, namen
+
+
+def voll(x):
+    """Gespeicherte Hüllen (Zeit, 64) -> Eingang der Hörrinde (Zeit, 128) mit Gewöhnung und Neueinsatz-Spur."""
+    log = x.astype(np.float32).T
+    return zusammensetzen(log, np.median(log))
 
 
 def gieriger_text(p):
@@ -96,7 +104,7 @@ def pruefen(netz, xs, ys):
     gfehler = gn = 0
     with torch.no_grad():
         for x, y in zip(xs, ys):
-            laut, _, _ = netz(torch.from_numpy(x.astype(np.float32))[None])
+            laut, _, _ = netz(torch.from_numpy(voll(x))[None])
             h = gieriger_text(torch.softmax(laut[0], -1).numpy())
             y = list(y)
             ohne = [z for z in y if z != NR[GRENZE]]
@@ -142,7 +150,7 @@ def lernen(ordner, modell, minuten=60.0, pruef_anteil=0.05, faeden=None, pruef_n
             T = max(len(xs[i]) for i in st)
             x = torch.zeros(len(st), T, 128)
             for b, i in enumerate(st):
-                xi = torch.from_numpy(xs[i].astype(np.float32))
+                xi = torch.from_numpy(voll(xs[i]))
                 xi = xi * (1 + 0.1 * torch.randn(1)) + 0.05 * torch.randn_like(xi)   # leichte Unterschiede wie im Alltag
                 x[b, :len(xi)] = xi
             tl = torch.tensor([len(xs[i]) for i in st])
@@ -165,7 +173,7 @@ def lernen(ordner, modell, minuten=60.0, pruef_anteil=0.05, faeden=None, pruef_n
             schritt += 1
             if schritt % 200 == 0:
                 lf, gf = pruefen(netz, [xs[i] for i in pr[:300]], [ys[i] for i in pr[:300]])
-                verlauf.append({"schritt": schritt, "verlust": round(float(verlust), 3), "lautfehler": round(lf, 3),
+                verlauf.append({"schritt": schritt, "verlust": round(float(verlust.detach()), 3), "lautfehler": round(lf, 3),
                                 "grenzfehler": round(gf, 3), "min": round((time.time() - ende) / 60 + minuten, 1)})
                 print(json.dumps(verlauf[-1]), flush=True)
                 if lf < bestes:
