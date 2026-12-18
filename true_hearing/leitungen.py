@@ -30,8 +30,10 @@ TEILE = {
     "eigenbewegung": "steckplatz",  # Kopf-, Kiefer-, Stimmbewegung (Körper/Sprechen), Gesamtplan aller Gehirnteile
     "olive": "gebaut",              # true_hearing/hirnstamm/olive_zellen.py (Stufe 4)
     "schleifenbahn": "gebaut",      # true_hearing/hirnstamm/olive_zellen.py (Stufe 4)
-    "huegel": "steckplatz",         # Stufe 5 (unterer Hügel)
-    "thalamus": "steckplatz",       # Stufe 5
+    "huegel": "gebaut",             # true_hearing/hirnstamm/huegel.py (Stufe 5, unterer Hügel)
+    "thalamus": "gebaut",           # true_hearing/thalamus_kerne.py (Stufe 5)
+    "mandelkern": "steckplatz",     # Gefühlsentstehung (Testbench gehirn/gefuehl), Gesamtplan aller Gehirnteile
+    "wachzustand": "steckplatz",    # Schlaf/Wach (Hirnstamm, Schlafmodus), Gesamtplan aller Gehirnteile
     "hoerrinde": "steckplatz",      # Stufe 6
     "aufmerksamkeit": "steckplatz", # von außerhalb des Hörwegs (Stirnhirn), Gesamtplan aller Gehirnteile
 }
@@ -61,6 +63,29 @@ LEITUNGEN = [
             "Erste Einsätze, Echos 2 bis 20 ms danach gehemmt"),
     Leitung("schleifenbahn.hemmung", "schleifenbahn", "huegel", 1000, "64 Orte, >= 0",
             "Hemmung nach jedem Einsatz an den unteren Hügel (Präzedenzeffekt)"),
+    Leitung("schneckenkern.lautheit", "schneckenkern", "huegel", 1000, "0..1",
+            "Lautheit über alle Orte (Sternzellen, unempfindliche Fasersorte)"),
+    Leitung("huegel.profil", "huegel", "thalamus", 1000, "64 Orte, 0..1", "Klangprofil, Echos gehemmt"),
+    Leitung("huegel.einsatz", "huegel", "thalamus", 1000, "64 Orte, 0..1", "Erste Einsätze"),
+    Leitung("huegel.lautheit", "huegel", "thalamus", 1000, "0..1", "Lautheit (für den Schnellweg)"),
+    Leitung("huegel.modulation", "huegel", "thalamus", 1000, "64 Orte x 6 Bänder (2-64 Hz), >= 0",
+            "Schwankungstempo der Hülle je Ort: Silben, Wörter, Rauheit"),
+    Leitung("huegel.tonhoehe", "huegel", "thalamus", 100, "Grundton Hz (70-600) oder leer, Klarheit 0..1",
+            "Tonhöhe aus dem Zeitmuster, auch bei fehlendem Grundton"),
+    Leitung("huegel.seite", "huegel", "thalamus", 16000, "-1 (links) .. 1 (rechts)", "Richtung, leer bei 1 Mikrofon"),
+    Leitung("thalamus.an_rinde", "thalamus", "hoerrinde", 1000, "64 Orte, 0..1",
+            "Klangprofil durch das Tor (Aufmerksamkeit, Wachsein), Wiederholtes schwächer"),
+    Leitung("thalamus.neuheit", "thalamus", "hoerrinde", 1000, "0..1", "Wie neu das Gehörte gerade ist"),
+    Leitung("thalamus.schnellweg", "thalamus", "mandelkern", 1000, "0..1",
+            "Plötzlich, laut, breit: Meldung an den Mandelkern nach wenigen ms, unabhängig vom Tor"),
+    Leitung("rinde.verstaerkung_thalamus", "hoerrinde", "thalamus", 100, "64 Orte, 0..2",
+            "Rückmeldung der Hörrinde je Ort (Schicht 6)", rueck=True, bis_dahin="fest 1"),
+    Leitung("rinde.verstaerkung_huegel", "hoerrinde", "huegel", 100, "64 Orte, 0..2",
+            "Rückmeldung der Hörrinde an den Hügel", rueck=True, bis_dahin="fest 1"),
+    Leitung("aufmerksamkeit.thalamus", "aufmerksamkeit", "thalamus", 10, "0..2", "Tor des Thalamus (über den Netzkern)",
+            rueck=True, bis_dahin="fest 1"),
+    Leitung("wachzustand.thalamus", "wachzustand", "thalamus", 10, "0..1", "Wach 1, Schlaf 0", rueck=True,
+            bis_dahin="fest 1"),
     Leitung("olive.moc_staerke", "olive", "innenohr", 1000, "0..2",
             "Rückmeldung an die äußeren Haarzellen: wie stark die Verstärkung im Dauerlärm zurückgenommen wird",
             rueck=True, bis_dahin="Aufmerksamkeit fehlt noch: Stärke 1"),
@@ -80,10 +105,20 @@ ANNAHME = {
               "aufmerksamkeit.hoeren": "aufmerksamkeit"},
     "schleifenbahn": {"schneckenkern.oktopus": "oktopus", "schleifenbahn.einsatz": "Rückgabe",
                       "schleifenbahn.hemmung": "Rückgabe"},
+    "huegel": {"schneckenkern.stern": "stern", "schneckenkern.busch": "busch", "schneckenkern.spindel": "spindel",
+               "schneckenkern.lautheit": "lautheit", "olive.richtung": "richtung", "schleifenbahn.einsatz": "einsatz",
+               "schleifenbahn.hemmung": "hemmung", "rinde.verstaerkung_huegel": "rinde_verstaerkung",
+               "huegel.profil": "Rückgabe", "huegel.einsatz": "Rückgabe", "huegel.lautheit": "Rückgabe",
+               "huegel.modulation": "Rückgabe", "huegel.tonhoehe": "Rückgabe", "huegel.seite": "Rückgabe"},
+    "thalamus": {"huegel.profil": "profil", "huegel.einsatz": "einsatz", "huegel.lautheit": "lautheit",
+                 "huegel.modulation": "modulation", "huegel.tonhoehe": "tonhoehe", "huegel.seite": "seite",
+                 "rinde.verstaerkung_thalamus": "rinde_verstaerkung", "aufmerksamkeit.thalamus": "aufmerksamkeit",
+                 "wachzustand.thalamus": "wach", "thalamus.an_rinde": "Rückgabe", "thalamus.neuheit": "Rückgabe",
+                 "thalamus.schnellweg": "Rückgabe"},
     "hoernerv": {"innenohr.haarzellen": "haarzellen", "hoernerv.fasern": "Rückgabe"},
     "schneckenkern": {"hoernerv.fasern": "fasern", "eigenbewegung.geraeusch": "eigenbewegung",
                       "schneckenkern.busch": "Rückgabe", "schneckenkern.oktopus": "Rückgabe",
-                      "schneckenkern.stern": "Rückgabe",
+                      "schneckenkern.stern": "Rückgabe", "schneckenkern.lautheit": "Rückgabe",
                       "schneckenkern.spindel": "Rückgabe"},
 }
 

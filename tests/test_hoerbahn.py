@@ -9,10 +9,12 @@ from true_hearing.ohr.mittelohr import Mittelohr
 from true_hearing.ohr.hoernerv_fasern import HOECHSTRATE, Hoerfasern
 from true_hearing.hirnstamm.schneckenkern_zellen import Schneckenkernzellen
 from true_hearing.hirnstamm.olive_zellen import Olive, Schleifenbahn
+from true_hearing.hirnstamm.huegel import BAENDER_HZ, Huegel
+from true_hearing.thalamus_kerne import Thalamus
 from true_hearing.signal import RATE
 
 KLASSEN = {"mittelohr": Mittelohr, "innenohr": Innenohr, "hoernerv": Hoerfasern, "schneckenkern": Schneckenkernzellen,
-           "olive": Olive, "schleifenbahn": Schleifenbahn}
+           "olive": Olive, "schleifenbahn": Schleifenbahn, "huegel": Huegel, "thalamus": Thalamus}
 
 
 def _stueckweise(teil, y, groessen):
@@ -271,7 +273,7 @@ def test_schneckenkern_stueckweise_gleich():
         teile.append(sk({s: r[:, i:i + n] for s, r in f.items()}))
         i += n
     for s in ganz:
-        st = np.concatenate([t[s] for t in teile], 1)
+        st = np.concatenate([t[s] for t in teile], -1)
         assert st.shape == ganz[s].shape, s
         assert np.abs(ganz[s] - st).max() < 1e-4 * max(np.abs(ganz[s]).max(), 1e-6), s
 
@@ -349,3 +351,97 @@ def test_olive_und_schleifenbahn_stueckweise_gleich():
     sb.neu()
     st = np.concatenate([sb(okt[:, a:b])["einsatz"] for a, b in ((0, 1), (1, 50), (50, 51), (51, 200))], 1)
     assert np.abs(g - st).max() < 1e-6
+
+
+# --- Unterer Hügel und Thalamus ----------------------------------------------------------------------------------
+def _bis_huegel(y):
+    io = Innenohr()
+    z = Schneckenkernzellen()(Hoerfasern(io)(io(np.asarray(y, np.float32), moc=0)))
+    s = Schleifenbahn()(z["oktopus"])
+    h = Huegel()(z["stern"], z["busch"], s["einsatz"], s["hemmung"], lautheit=z["lautheit"], spindel=z["spindel"])
+    return z, h
+
+
+def test_huegel_ist_auf_schwankungstempi_abgestimmt():
+    t = np.arange(int(0.6 * RATE)) / RATE
+    rng = np.random.default_rng(0)
+    for fm in (4, 32):
+        y = rng.standard_normal(t.size) * (1 + np.sin(2 * np.pi * fm * t)) * _pegel_amplitude(60) / 2
+        _, h = _bis_huegel(y)
+        band = h["modulation"][:, :, 200:].mean((0, 2))
+        i = BAENDER_HZ.index(fm)
+        assert band[i] >= band.max() * 0.95 or band[i] > band[BAENDER_HZ.index(4 if fm == 32 else 32)] * 1.5
+
+
+def test_huegel_findet_den_grundton_auch_wenn_er_fehlt():
+    t = np.arange(int(0.5 * RATE)) / RATE
+    for f0, ab in ((150, 1), (150, 3), (220, 1)):
+        y = sum(np.sin(2 * np.pi * k * f0 * t) for k in range(ab, 12))
+        _, h = _bis_huegel(y / np.std(y) * _pegel_amplitude(60) / np.sqrt(2))
+        assert abs(np.nanmedian(h["f0_hz"][5:]) / f0 - 1) < 0.03
+        assert np.median(h["klarheit"][5:]) > 0.8
+    _, h = _bis_huegel(np.random.default_rng(0).standard_normal(t.size) * _pegel_amplitude(60))
+    assert np.isnan(h["f0_hz"][5:]).mean() > 0.8                  # Rauschen hat keinen Grundton
+
+
+def _ton(f, s=0.1, spl=65):
+    t = np.arange(int(s * RATE)) / RATE
+    return _pegel_amplitude(spl) * np.sin(2 * np.pi * f * t) * np.minimum(1, np.minimum(t, s - t) / 0.005)
+
+
+def test_thalamus_gewoehnt_sich_an_wiederholtes_und_laesst_abweichendes_durch():
+    folge = [1000] * 12 + [2000] + [1000]
+    pause = np.zeros(int(0.2 * RATE))
+    y = np.concatenate(sum([[_ton(f), pause] for f in folge], []))
+    _, h = _bis_huegel(y)
+    o = Thalamus()(h["profil"], h["einsatz"], lautheit=h["lautheit"])
+    antwort = [o["an_rinde"][:, i * 300:i * 300 + 100].sum() for i in range(len(folge))]
+    assert antwort[11] < 0.6 * antwort[0]                         # nach 12 gleichen Tönen deutlich schwächer
+    assert antwort[12] > 1.3 * antwort[11]                        # der abweichende Ton fällt auf
+    assert antwort[13] < antwort[12]
+
+
+def test_thalamus_tor_und_schnellweg_an_den_mandelkern():
+    knall = np.zeros(int(0.3 * RATE))
+    knall[1600:1700] = np.random.default_rng(0).standard_normal(100) * _pegel_amplitude(90)
+    _, h = _bis_huegel(knall)
+    zu = Thalamus()(h["profil"], h["einsatz"], aufmerksamkeit=0, wach=0, lautheit=h["lautheit"])
+    assert zu["an_rinde"].max() == 0                               # Tor zu: nichts zur Hörrinde ...
+    assert zu["schnellweg"].max() > 0.3                            # ... aber der Knall erreicht den Mandelkern
+    assert 100 <= int(np.argmax(zu["schnellweg"])) <= 110          # innerhalb ~10 ms
+    folge = np.concatenate([_ton(1000), np.zeros(1600), _ton(1500)])
+    _, h = _bis_huegel(folge)
+    assert Thalamus()(h["profil"], h["einsatz"], lautheit=h["lautheit"])["schnellweg"].max() < 0.05   # Töne: kein Schreck
+
+
+def test_huegel_und_thalamus_stueckweise_gleich():
+    t = np.arange(int(0.3 * RATE)) / RATE
+    y = sum(np.sin(2 * np.pi * k * 180 * t) for k in range(1, 8)) * _pegel_amplitude(60) / 3
+    io = Innenohr()
+    z = Schneckenkernzellen()(Hoerfasern(io)(io(y.astype(np.float32), moc=0)))
+    s = Schleifenbahn()(z["oktopus"])
+    hu = Huegel()
+    ganz = hu(z["stern"], z["busch"], s["einsatz"], s["hemmung"], lautheit=z["lautheit"])
+    th = Thalamus()
+    tganz = th(ganz["profil"], ganz["einsatz"], lautheit=ganz["lautheit"])
+    hu.neu()
+    th.neu()
+    teile, tteile, i = [], [], 0
+    for k in [1, 15, 17, 160, 333, 1600, 7, RATE]:            # Proben; die ms-Leitungen werden passend geschnitten
+        if i >= y.size:
+            break
+        a, b = i // 16, min(i + k, y.size) // 16
+        teil = hu(z["stern"][:, a:b], z["busch"][:, i:i + k], s["einsatz"][:, a:b], s["hemmung"][:, a:b],
+                  lautheit=z["lautheit"][a:b])
+        teile.append(teil)
+        tteile.append(th(teil["profil"], teil["einsatz"], lautheit=teil["lautheit"]))
+        i += k
+    for name in ("profil", "modulation"):
+        st = np.concatenate([x[name] for x in teile], -1)
+        assert np.abs(st - ganz[name]).max() < 1e-4 * np.abs(ganz[name]).max() + 1e-6, name
+    for name in ("f0_hz", "klarheit"):
+        st = np.concatenate([x[name] for x in teile])
+        assert st.shape == ganz[name].shape and np.allclose(st, ganz[name], equal_nan=True, atol=1e-4), name
+    for name in ("an_rinde", "schnellweg"):
+        st = np.concatenate([x[name] for x in tteile], -1)
+        assert np.abs(st - tganz[name]).max() < 1e-4 * max(np.abs(tganz[name]).max(), 1e-3), name

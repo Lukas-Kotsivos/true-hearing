@@ -70,7 +70,8 @@ class Schneckenkernzellen:
     def __call__(self, fasern, eigenbewegung=None):
         """fasern: {Sorte: Rate (kanaele, proben)} vom Hörnerv. eigenbewegung: erwartetes eigenes Geräusch je Ort
         (kanaele,) 0..1 (Steckplatz, bis dahin keins). -> Wörterbuch der Zellarten:
-        busch (kanaele, proben, Spitzen/s, 16 kHz), stern / d_stern / oktopus / spindel (kanaele, ms, 0..1, 1 kHz)."""
+        busch (kanaele, proben, Spitzen/s, 16 kHz), stern / d_stern / oktopus / spindel (kanaele, ms, 0..1, 1 kHz),
+        lautheit (ms,) 0..1 über alle Orte."""
         # Buschzellen: Gleichzeitigkeit mehrerer Fasern schärft den Takt
         x = (fasern["hoch"] + fasern["mittel"] + fasern["niedrig"]) / 3      # Endkolben von allen Fasersorten
         m = np.maximum(self._m1(x), 1e-6)
@@ -105,5 +106,8 @@ class Schneckenkernzellen:
             spindel = np.clip(spindel - np.asarray(eigenbewegung)[:, None], 0, 1)
 
         f32 = lambda a: np.asarray(a, np.float32)
+        # Lautheit über alle Orte (Sternzellen feuern auch mit dem Pegel schneller; am weitesten reicht die
+        # unempfindliche Fasersorte)
+        lautheit = np.clip(u["niedrig"], 0, 1).mean(0)
         return {"busch": busch, "stern": f32(stern), "d_stern": f32(d_stern), "oktopus": f32(oktopus),
-                "spindel": f32(spindel)}
+                "spindel": f32(spindel), "lautheit": f32(lautheit)}
