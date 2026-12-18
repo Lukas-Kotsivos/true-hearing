@@ -26,7 +26,8 @@ TEILE = {
     "mittelohr": "gebaut",          # true_hearing/ohr/mittelohr.py (Stufe 1)
     "innenohr": "gebaut",           # true_hearing/ohr/innenohr.py (Stufe 1)
     "hoernerv": "gebaut",           # true_hearing/ohr/hoernerv_fasern.py (Stufe 2)
-    "schneckenkern": "steckplatz",  # Stufe 3
+    "schneckenkern": "gebaut",      # true_hearing/hirnstamm/schneckenkern_zellen.py (Stufe 3)
+    "eigenbewegung": "steckplatz",  # Kopf-, Kiefer-, Stimmbewegung (Körper/Sprechen), Gesamtplan aller Gehirnteile
     "olive": "steckplatz",          # Stufe 4
     "schleifenbahn": "steckplatz",  # Stufe 4
     "huegel": "steckplatz",         # Stufe 5 (unterer Hügel)
@@ -43,6 +44,19 @@ LEITUNGEN = [
             "Signal der inneren Haarzellen je Ort (gleichgerichtet, Feinstruktur bis ~1 kHz)"),
     Leitung("hoernerv.fasern", "hoernerv", "schneckenkern", 16000, "je Sorte 64 Orte, 0..~800 Spitzen/s",
             "Feuerrate je Ort für drei Fasersorten (hohe, mittlere, niedrige Grundaktivität), im Takt der Schwingung"),
+    Leitung("schneckenkern.busch", "schneckenkern", "olive", 16000, "64 Orte, Spitzen/s",
+            "Buschzellen: Takt der Schwingung, genauer als im Nerv (für Richtung und Tonhöhe)"),
+    Leitung("schneckenkern.oktopus", "schneckenkern", "schleifenbahn", 1000, "64 Orte, 0..1",
+            "Oktopuszellen: Einsatz eines Lautes über viele Tonhöhen, auf ~1 ms genau"),
+    Leitung("schneckenkern.stern", "schneckenkern", "huegel", 1000, "64 Orte, 0..1",
+            "T-Sternzellen: Klangprofil je Tonhöhe, gleich von leise bis laut und robust im Lärm"),
+    Leitung("schneckenkern.stern_schleife", "schneckenkern", "schleifenbahn", 1000, "64 Orte, 0..1",
+            "T-Sternzellen auch an die Schleifenbahn"),
+    Leitung("schneckenkern.spindel", "schneckenkern", "huegel", 1000, "64 Orte, 0..1",
+            "Spindelzellen: Kerben und Kanten im Spektrum, eigene Geräusche abgezogen"),
+    Leitung("eigenbewegung.geraeusch", "eigenbewegung", "schneckenkern", 100, "64 Orte, 0..1",
+            "Erwartetes eigenes Geräusch (Kauen, Kopf, eigene Stimme) je Tonhöhe", rueck=True,
+            bis_dahin="keins (nichts abgezogen)"),
     Leitung("olive.moc_staerke", "olive", "innenohr", 1000, "0..2",
             "Rückmeldung an die äußeren Haarzellen: wie stark die Verstärkung im Dauerlärm zurückgenommen wird",
             rueck=True, bis_dahin="Innenohr rechnet die Lärm-Rückmeldung selbst mit Stärke 1"),
@@ -58,6 +72,10 @@ ANNAHME = {
     "mittelohr": {"mittelohr.schwingung": "Rückgabe", "mikrofon.ton": "y", "hirnstamm.reflex_staerke": "reflex_oben"},
     "innenohr": {"mittelohr.schwingung": "y", "olive.moc_staerke": "moc", "innenohr.haarzellen": "Rückgabe"},
     "hoernerv": {"innenohr.haarzellen": "haarzellen", "hoernerv.fasern": "Rückgabe"},
+    "schneckenkern": {"hoernerv.fasern": "fasern", "eigenbewegung.geraeusch": "eigenbewegung",
+                      "schneckenkern.busch": "Rückgabe", "schneckenkern.oktopus": "Rückgabe",
+                      "schneckenkern.stern": "Rückgabe", "schneckenkern.stern_schleife": "Rückgabe",
+                      "schneckenkern.spindel": "Rückgabe"},
 }
 
 

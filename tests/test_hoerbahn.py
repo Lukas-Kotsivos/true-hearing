@@ -7,9 +7,10 @@ from true_hearing.leitungen import ANNAHME, LEITUNGEN, TEILE
 from true_hearing.ohr.innenohr import Innenohr, _pegel_amplitude
 from true_hearing.ohr.mittelohr import Mittelohr
 from true_hearing.ohr.hoernerv_fasern import HOECHSTRATE, Hoerfasern
+from true_hearing.hirnstamm.schneckenkern_zellen import Schneckenkernzellen
 from true_hearing.signal import RATE
 
-KLASSEN = {"mittelohr": Mittelohr, "innenohr": Innenohr, "hoernerv": Hoerfasern}
+KLASSEN = {"mittelohr": Mittelohr, "innenohr": Innenohr, "hoernerv": Hoerfasern, "schneckenkern": Schneckenkernzellen}
 
 
 def _stueckweise(teil, y, groessen):
@@ -176,3 +177,95 @@ def test_hoernerv_stueckweise_gleich():
     for s in ganz:
         st = np.concatenate([t[s] for t in teile], 1)
         assert np.abs(ganz[s] - st).max() < 1e-4 * np.abs(ganz[s]).max()
+
+
+# --- Schneckenkern -----------------------------------------------------------------------------------------------
+_SK = Schneckenkernzellen()
+
+
+def _kern(y, moc=0.0):
+    _IO.neu()
+    _HF.neu()
+    _SK.neu()
+    f = _HF(_IO(np.asarray(y, np.float32), moc=moc))
+    return f, _SK(f)
+
+
+def _vokal(spl, s=0.4):
+    t = np.arange(int(s * RATE)) / RATE
+    y = np.zeros_like(t)
+    for h in range(1, 60):                              # Grundton 120 Hz, Formanten bei 700 und 1200 Hz
+        f = h * 120
+        y += (np.exp(-((f - 700) / 120) ** 2) + 0.7 * np.exp(-((f - 1200) / 150) ** 2) + 0.02) * np.sin(2 * np.pi * f * t)
+    return y / np.sqrt(np.mean(y ** 2)) * _pegel_amplitude(spl) / np.sqrt(2)
+
+
+def test_buschzellen_feuern_genauer_im_takt_als_der_nerv():
+    k = int(np.argmin(abs(_IO.mitten - 300)))
+    f, z = _kern(_sinus(_IO.mitten[k], _pegel_amplitude(50)))
+    phase = np.exp(2j * np.pi * _IO.mitten[k] * np.arange(3200, 6400) / RATE)
+    bindung = lambda r: abs((r * phase).sum()) / r.sum()
+    nerv = bindung(0.5 * (f["hoch"][k, 3200:6400] + f["mittel"][k, 3200:6400]))
+    assert bindung(z["busch"][k, 3200:6400]) > nerv + 0.1
+
+
+def test_sternzellen_halten_das_klangprofil_von_leise_bis_laut_und_im_laerm():
+    ziel = 10 * np.log10((_IO.basilarmembran(_vokal(60).astype(np.float32))[:, 3200:] ** 2).mean(1))
+    ks = slice(3, 45)
+    guete = lambda p: np.corrcoef(p[ks], ziel[ks])[0, 1]
+    for spl in (30, 70, 90):
+        f, z = _kern(_vokal(spl), moc=1.0)
+        assert guete(z["stern"][:, 200:].mean(1)) > 0.85, spl
+    f, z = _kern(_vokal(90), moc=0.0)
+    assert guete(f["hoch"][:, 3200:].mean(1)) < 0.75          # die empfindlichen Fasern allein sind gesättigt
+    assert guete(z["stern"][:, 200:].mean(1)) > 0.85
+    rng = np.random.default_rng(0)
+    laerm = _vokal(70) + rng.standard_normal(_vokal(70).size) * _pegel_amplitude(70) / np.sqrt(2)   # gleich laut
+    f, z = _kern(laerm, moc=1.0)
+    assert guete(z["stern"][:, 200:].mean(1)) > guete(f["hoch"][:, 3200:].mean(1)) + 0.1
+
+
+def test_oktopuszellen_melden_den_einsatz_und_schweigen_im_dauerton():
+    rng = np.random.default_rng(0)
+    y = np.concatenate([np.zeros(3200), rng.standard_normal(3200) * _pegel_amplitude(60)])
+    _, z = _kern(y)
+    o = z["oktopus"].mean(0)
+    assert int(np.argmax(o)) in range(200, 210)                # innerhalb ~10 ms nach dem Einsatz (bei 200 ms)
+    assert o[300:].mean() < o.max() / 4
+
+
+def test_spindelzellen_reagieren_auf_eine_kerbe_im_spektrum():
+    rng = np.random.default_rng(3)
+    n = int(0.4 * RATE)
+    X = np.fft.rfft(rng.standard_normal(n))
+    fr = np.fft.rfftfreq(n, 1 / RATE)
+    fk = _IO.mitten[_K]
+    antwort = {}
+    for kerbe in (False, True):
+        Y = X.copy()
+        if kerbe:
+            Y[(fr > fk / 1.15) & (fr < fk * 1.15)] = 0
+        y = np.fft.irfft(Y, n)
+        _, z = _kern(y / np.std(y) * _pegel_amplitude(60) / np.sqrt(2))
+        antwort[kerbe] = z["spindel"][_K, 100:].mean()
+    assert antwort[True] > 3 * antwort[False]
+
+
+def test_schneckenkern_stueckweise_gleich():
+    y = (np.random.default_rng(4).standard_normal(RATE // 2) * _pegel_amplitude(65)).astype(np.float32)
+    _IO.neu()
+    _HF.neu()
+    f = _HF(_IO(y))
+    sk = Schneckenkernzellen()
+    ganz = sk(f)
+    sk.neu()
+    teile, i = [], 0
+    for n in [1, 15, 17, 160, 333, 1600, 7, RATE]:
+        if i >= y.size:
+            break
+        teile.append(sk({s: r[:, i:i + n] for s, r in f.items()}))
+        i += n
+    for s in ganz:
+        st = np.concatenate([t[s] for t in teile], 1)
+        assert st.shape == ganz[s].shape, s
+        assert np.abs(ganz[s] - st).max() < 1e-4 * max(np.abs(ganz[s]).max(), 1e-6), s
