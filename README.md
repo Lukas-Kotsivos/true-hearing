@@ -6,6 +6,8 @@ A model of the human hearing pathway for AI systems, built station by station af
 
 True Hearing is a sister project of [Anima](https://github.com/Lukas-Kotsivos/anima), where it serves as the hearing module. The goal is to reproduce the *function* of each station, not its biological structure.
 
+Like Anima, it is run by an independent researcher and privately funded. There is no company or institution behind it.
+
 ## Why two hemispheres
 
 A single analysis window cannot be precise in time and in pitch at the same time. The brain solves this by splitting the work (Zatorre et al. 2002, Poeppel 2003, Albouy et al. 2020):
