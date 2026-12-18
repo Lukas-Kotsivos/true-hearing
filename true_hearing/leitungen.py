@@ -81,8 +81,19 @@ TEILE = {
     "thal": ("gebaut", "Thalamus"),               # thalamus_kerne.py (Stufe 5)
     "neben": ("gebaut", "Thalamus"),              # Notfall-Nebenweg (Schnellweg)
     "rtn": ("gebaut", "Thalamus"),                # Torschale: im Rechenschritt nur das Tor (Aufmerksamkeit mal Wachsein)
-    "links": ("steckplatz", None),                # Hörrinde links (Stufe 6)
-    "rechtsr": ("steckplatz", None),              # Hörrinde rechts (Stufe 6)
+    "zh_mgd": ("gebaut", "Thalamus"),             # dorsaler Kniehöcker: breiter Weg zum Gürtel
+    "links": ("gebaut", "Hoerkern"),              # Kern der Hörrinde links, rinde/hoerfelder.py (Stufe 6)
+    "rechtsr": ("gebaut", "Hoerkern"),            # Kern der Hörrinde rechts (eigene Einstellungen je Seite)
+    "sl_guertel_l": ("gebaut", "Guertel"),
+    "sl_guertel_r": ("gebaut", "Guertel"),
+    "sl_parabelt_l": ("gebaut", "Parabelt"),
+    "sl_parabelt_r": ("gebaut", "Parabelt"),
+    "efferenz": ("steckplatz", None),             # Efferenzkopie der eigenen Stimme (heute im Dienst, nicht in dieser Kette)
+    "nz_sprachtakt": ("steckplatz", None),        # Sprachtakt (Schwingungen im Netz)
+    "sl_laute": ("steckplatz", None),             # Sprachlaute (wird gelernt)
+    "spt": ("steckplatz", None),                  # hinterer Hörweg (wie sprechen)
+    "sl_stimmklang": ("steckplatz", None),        # Stimmklang (wer spricht)
+    "gefton": ("steckplatz", None),               # Gefühl im Tonfall
     "mandel": ("steckplatz", None),               # Mandelkern (Gefühlsentstehung)
     "aufm": ("steckplatz", None),                 # Aufmerksamkeit (Stirn-/Scheitelhirn)
     "hs_retik": ("steckplatz", None),             # Wecksystem (Schlaf/Wach)
@@ -156,19 +167,63 @@ LEITUNGEN = [
             (Feld("einsatz", ORTE, "erregend", "Einsätze für den Knall"), Feld("lautheit", 1, "aktivitaet", "Lautheit"))),
     # Thalamus -> Rinde, Mandelkern
     Leitung("thal", "links", "schnell",
-            (Feld("an_rinde", ORTE, "aktivitaet", "Klangprofil durch das Tor, Wiederholtes schwächer"),
-             Feld("neuheit", 1, "aktivitaet", "wie neu das Gehörte gerade ist")),
-            hinweis="mit der Hörrinde (Stufe 6) wird thal doppelt: thal__l>links, thal__r>rechtsr"),
+            (Feld("an_rinde", ORTE, "aktivitaet", "Klangprofil durch das Tor, Wiederholtes schwächer"),),
+            hinweis="mit zwei Mikrofonen wird thal doppelt: thal__l>links, thal__r>rechtsr"),
     Leitung("thal", "rechtsr", "schnell",
             (Feld("an_rinde", ORTE, "aktivitaet", "Klangprofil durch das Tor, Wiederholtes schwächer"),
-             Feld("neuheit", 1, "aktivitaet", "wie neu das Gehörte gerade ist"))),
+             Feld("tonhoehe_lage", 1, "aktivitaet", "Grundton alle 10 ms: 70 Hz = 0 bis 600 Hz = 1 (logarithmisch)"),
+             Feld("tonhoehe_klarheit", 1, "aktivitaet", "wie deutlich ein Grundton da ist (0 = keiner)"))),
+    Leitung("colli", "zh_mgd", "schnell", (Feld("profil", ORTE, "aktivitaet", "Klangprofil für den breiten Weg"),)),
+    Leitung("zh_mgd", "sl_guertel_l", "schnell",
+            (Feld("an_guertel", ORTE, "aktivitaet", "breit abgestimmtes Klangprofil (über ±4 Orte)"),)),
+    Leitung("zh_mgd", "sl_guertel_r", "schnell",
+            (Feld("an_guertel", ORTE, "aktivitaet", "breit abgestimmtes Klangprofil (über ±4 Orte)"),)),
     Leitung("neben", "mandel", "schnell",
             (Feld("schnellweg", 1, "erregend", "plötzlich, laut, breit: Meldung nach wenigen ms, unabhängig vom Tor"),)),
+    # Hörrinde (Stufe 6): Kern -> Gürtel -> Parabelt, links und rechts
+    Leitung("links", "sl_guertel_l", "mittel",
+            (Feld("aktivitaet", ORTE, "aktivitaet", "Ortskarte: wie stark jeder Ort antwortet"),)),
+    Leitung("rechtsr", "sl_guertel_r", "mittel",
+            (Feld("aktivitaet", ORTE, "aktivitaet", "Ortskarte: wie stark jeder Ort antwortet"),
+             Feld("tonhoehe_karte", 24, "aktivitaet", "Tonhöhenfeld: 24 Zellen 70-600 Hz"))),
+    Leitung("links", "nz_sprachtakt", "mittel", (Feld("huelle", 1, "aktivitaet", "Hülle der Sprache 2-40 Hz"),)),
+    Leitung("rechtsr", "nz_sprachtakt", "mittel", (Feld("huelle", 1, "aktivitaet", "Hülle der Silben 2-8 Hz"),)),
+    Leitung("efferenz", "links", "mittel", (Feld("eigene_stimme", 1, "hemmend", "eigene Stimme erwartet: früh dämpfen"),),
+            rueck=True),
+    Leitung("efferenz", "rechtsr", "mittel", (Feld("eigene_stimme", 1, "hemmend", "eigene Stimme erwartet: früh dämpfen"),),
+            rueck=True),
+    Leitung("aufm", "sl_guertel_l", "langsam", (Feld("aufmerksamkeit", 1, "stellend", "hinhören verstärkt den Gürtel"),),
+            rueck=True),
+    Leitung("sl_guertel_l", "sl_parabelt_l", "mittel",
+            (Feld("muster", ORTE * 8, "aktivitaet", "je Ort: Bandbreite (3), Gleiten auf/ab (4), breiter Weg (1)"),)),
+    Leitung("sl_guertel_r", "sl_parabelt_r", "mittel",
+            (Feld("muster", ORTE * 8, "aktivitaet", "je Ort: Bandbreite (3), Gleiten auf/ab (4), breiter Weg (1)"),
+             Feld("melodie", 2, "aktivitaet", "Melodie steigt / fällt"))),
+    Leitung("sl_parabelt_l", "sl_laute", "mittel",
+            (Feld("folge", 16 * 8 * 4, "aktivitaet", "Gürtelmuster in 16 Ortsgruppen über 50/100/200/400 ms"),)),
+    Leitung("sl_parabelt_l", "spt", "mittel",
+            (Feld("folge", 16 * 8 * 4, "aktivitaet", "Gürtelmuster in 16 Ortsgruppen über 50/100/200/400 ms"),)),
+    Leitung("sl_parabelt_r", "sl_stimmklang", "mittel",
+            (Feld("folge", (16 * 8 + 2) * 4, "aktivitaet", "Klangmuster und Melodie über 50/100/200/400 ms"),)),
+    Leitung("sl_parabelt_r", "gefton", "mittel",
+            (Feld("folge", (16 * 8 + 2) * 4, "aktivitaet", "Klangmuster und Melodie über 50/100/200/400 ms"),)),
     # Rückmeldungen von oben
     Leitung("links", "thal", "mittel", (Feld("rinde_verstaerkung", ORTE, "stellend", "Rückmeldung Schicht 6 je Ort"),),
+            rueck=True, hinweis="beide Hörrinden werden malgenommen, bis der Thalamus doppelt ist"),
+    Leitung("rechtsr", "thal", "mittel", (Feld("rinde_verstaerkung", ORTE, "stellend", "Rückmeldung Schicht 6 je Ort"),),
             rueck=True),
     Leitung("links", "colli", "mittel", (Feld("rinde_verstaerkung", ORTE, "stellend", "Rückbahn in den Hügel je Ort"),),
             rueck=True),
+    Leitung("rechtsr", "colli", "mittel", (Feld("rinde_verstaerkung", ORTE, "stellend", "Rückbahn in den Hügel je Ort"),),
+            rueck=True),
+    Leitung("sl_guertel_l", "links", "mittel", (Feld("von_oben", ORTE, "stellend", "Erwartung des Gürtels je Ort"),),
+            rueck=True, steckplatz=True, hinweis="Inhalt kommt mit dem Lernen"),
+    Leitung("sl_guertel_r", "rechtsr", "mittel", (Feld("von_oben", ORTE, "stellend", "Erwartung des Gürtels je Ort"),),
+            rueck=True, steckplatz=True, hinweis="Inhalt kommt mit dem Lernen"),
+    Leitung("sl_parabelt_l", "sl_guertel_l", "mittel", (Feld("von_oben", ORTE, "stellend", "Erwartung je Ort"),),
+            rueck=True, steckplatz=True, hinweis="Inhalt kommt mit dem Lernen"),
+    Leitung("sl_parabelt_r", "sl_guertel_r", "mittel", (Feld("von_oben", ORTE, "stellend", "Erwartung je Ort"),),
+            rueck=True, steckplatz=True, hinweis="Inhalt kommt mit dem Lernen"),
     Leitung("aufm", "rtn", "langsam", (Feld("aufmerksamkeit", 1, "stellend", "hinhören (2) oder abschirmen (0)"),),
             rueck=True),
     Leitung("hs_retik", "rtn", "langsam", (Feld("wach", 1, "stellend", "Wecksystem löst die Torschale: 1 wach, 0 Schlaf"),),
@@ -206,13 +261,36 @@ ANNAHME = {
                "links>colli.rinde_verstaerkung": "rinde_verstaerkung",
                **{f"colli>thal.{f}": "Rückgabe" for f in _ruf},
                "colli>neben.einsatz": "Rückgabe", "colli>neben.lautheit": "Rückgabe",
-               "colli>hs_olivoc.aufmerksamkeit": "Rückgabe"},
+               "colli>zh_mgd.profil": "Rückgabe", "rechtsr>colli.rinde_verstaerkung": "rinde_verstaerkung"},
     "Thalamus": {**{f"colli>thal.{f}": f for f in _ruf},
                  "colli>neben.einsatz": "einsatz", "colli>neben.lautheit": "lautheit",
                  "links>thal.rinde_verstaerkung": "rinde_verstaerkung", "aufm>rtn.aufmerksamkeit": "aufmerksamkeit",
-                 "hs_retik>rtn.wach": "wach", "thal>links.an_rinde": "Rückgabe", "thal>links.neuheit": "Rückgabe",
-                 "thal>rechtsr.an_rinde": "Rückgabe", "thal>rechtsr.neuheit": "Rückgabe",
-                 "neben>mandel.schnellweg": "Rückgabe"},
+                 "hs_retik>rtn.wach": "wach", "thal>links.an_rinde": "Rückgabe", "thal>rechtsr.an_rinde": "Rückgabe",
+                 "thal>rechtsr.tonhoehe_lage": "Rückgabe", "thal>rechtsr.tonhoehe_klarheit": "Rückgabe",
+                 "neben>mandel.schnellweg": "Rückgabe", "colli>zh_mgd.profil": "profil",
+                 "zh_mgd>sl_guertel_l.an_guertel": "Rückgabe", "zh_mgd>sl_guertel_r.an_guertel": "Rückgabe",
+                 "rechtsr>thal.rinde_verstaerkung": "rinde_verstaerkung"},
+    "Hoerkern": {"thal>links.an_rinde": "an_rinde", "thal>rechtsr.an_rinde": "an_rinde",
+                 "thal>rechtsr.tonhoehe_lage": "tonhoehe_lage", "thal>rechtsr.tonhoehe_klarheit": "tonhoehe_klarheit",
+                 "efferenz>links.eigene_stimme": "efferenz", "efferenz>rechtsr.eigene_stimme": "efferenz",
+                 "sl_guertel_l>links.von_oben": "von_oben", "sl_guertel_r>rechtsr.von_oben": "von_oben",
+                 **{f"{k}>sl_guertel_{s}.{f}": "Rückgabe" for k, s in (("links", "l"), ("rechtsr", "r"))
+                    for f in ("aktivitaet",)},
+                 "rechtsr>sl_guertel_r.tonhoehe_karte": "Rückgabe",
+                 "links>nz_sprachtakt.huelle": "Rückgabe", "rechtsr>nz_sprachtakt.huelle": "Rückgabe",
+                 **{f"{k}>{z}.rinde_verstaerkung": "Rückgabe" for k in ("links", "rechtsr") for z in ("thal", "colli")}},
+    "Guertel": {"links>sl_guertel_l.aktivitaet": "aktivitaet", "rechtsr>sl_guertel_r.aktivitaet": "aktivitaet",
+                "rechtsr>sl_guertel_r.tonhoehe_karte": "tonhoehe_karte",
+                "zh_mgd>sl_guertel_l.an_guertel": "an_guertel", "zh_mgd>sl_guertel_r.an_guertel": "an_guertel",
+                "aufm>sl_guertel_l.aufmerksamkeit": "aufmerksamkeit",
+                "sl_parabelt_l>sl_guertel_l.von_oben": "von_oben", "sl_parabelt_r>sl_guertel_r.von_oben": "von_oben",
+                "sl_guertel_l>sl_parabelt_l.muster": "Rückgabe", "sl_guertel_r>sl_parabelt_r.muster": "Rückgabe",
+                "sl_guertel_r>sl_parabelt_r.melodie": "Rückgabe"},
+    "Parabelt": {"sl_guertel_l>sl_parabelt_l.muster": "muster", "sl_guertel_r>sl_parabelt_r.muster": "muster",
+                 "sl_guertel_r>sl_parabelt_r.melodie": "melodie",
+                 **{f"{v}>{z}.folge": "Rückgabe" for v, z in (("sl_parabelt_l", "sl_laute"), ("sl_parabelt_l", "spt"),
+                                                              ("sl_parabelt_r", "sl_stimmklang"),
+                                                              ("sl_parabelt_r", "gefton"))}},
 }
 
 

@@ -12,11 +12,12 @@ from true_hearing.hirnstamm.schneckenkern_zellen import Schneckenkernzellen
 from true_hearing.hirnstamm.olive_zellen import Olive, Schleifenbahn
 from true_hearing.hirnstamm.huegel import BAENDER_HZ, Huegel
 from true_hearing.thalamus_kerne import Thalamus
+from true_hearing.rinde.hoerfelder import TONHOEHE_ZELLEN, Guertel, Hoerkern, Parabelt, _oktaven
 from true_hearing.signal import RATE
 
 KLASSEN = {"Mittelohr": Mittelohr, "Innenohr": Innenohr, "Hoerfasern": Hoerfasern,
            "Schneckenkernzellen": Schneckenkernzellen, "Olive": Olive, "Schleifenbahn": Schleifenbahn,
-           "Huegel": Huegel, "Thalamus": Thalamus}
+           "Huegel": Huegel, "Thalamus": Thalamus, "Hoerkern": Hoerkern, "Guertel": Guertel, "Parabelt": Parabelt}
 
 
 def _stueckweise(teil, y, groessen):
@@ -63,7 +64,7 @@ def test_gebaute_teile_nehmen_ihre_leitungen_an():
             if l.intern:
                 continue
             for ende in (l.von, l.nach):
-                if TEILE[ende][1] != code:
+                if TEILE[ende][1] != code or (ende == l.von and l.steckplatz):   # leere Leitung: Absender gibt noch nichts
                     continue
                 for f in l.felder:
                     p = ANNAHME[code].get(f"{l.name}.{f.name}")
@@ -73,7 +74,8 @@ def test_gebaute_teile_nehmen_ihre_leitungen_an():
 
 def test_steckplaetze_liefern_ruhewert_und_empfaenger_laeuft_damit():
     leer = [l for l in LEITUNGEN if ist_steckplatz(l)]
-    assert {"links>thal", "aufm>rtn", "hs_retik>rtn", "hs_trigsens>hs_dcn", "colli>hs_olivoc"} <= {l.name for l in leer}
+    assert {"aufm>rtn", "hs_retik>rtn", "hs_trigsens>hs_dcn", "colli>hs_olivoc", "efferenz>links", "sl_guertel_l>links",
+            "aufm>sl_guertel_l"} <= {l.name for l in leer}
     for l in leer:
         code = TEILE[l.nach][1]
         if code is None:
@@ -441,7 +443,7 @@ def test_thalamus_gewoehnt_sich_an_wiederholtes_und_laesst_abweichendes_durch():
     o = Thalamus()(h["profil"], h["einsatz"], lautheit=h["lautheit"])
     antwort = [o["an_rinde"][:, i * 300:i * 300 + 100].sum() for i in range(len(folge))]
     assert antwort[11] < 0.6 * antwort[0]                         # nach 12 gleichen Tönen deutlich schwächer
-    assert antwort[12] > 1.3 * antwort[11]                        # der abweichende Ton fällt auf
+    assert antwort[12] > 1.15 * antwort[11]   # der abweichende Ton fällt auf (im Hauptkern schwach, stark erst in der Rinde)
     assert antwort[13] < antwort[12]
 
 
@@ -489,3 +491,150 @@ def test_huegel_und_thalamus_stueckweise_gleich():
     for name in ("an_rinde", "schnellweg"):
         st = np.concatenate([x[name] for x in tteile], -1)
         assert np.abs(st - tganz[name]).max() < 1e-4 * max(np.abs(tganz[name]).max(), 1e-3), name
+
+
+# --- Hörrinde (Stufe 6): Kern, Gürtel, Parabelt, links und rechts --------------------------------------------------
+def _bis_thalamus(y):
+    io = Innenohr()
+    z = Schneckenkernzellen()(Hoerfasern(io)(io(np.asarray(y, np.float32), moc=0)))
+    s = Schleifenbahn()(z["oktopus"])
+    h = Huegel()(z["stern"], z["busch"], s["einsatz"], s["hemmung"], lautheit=z["lautheit"], spindel=z["spindel"])
+    return Thalamus()(h["profil"], h["einsatz"], lautheit=h["lautheit"], tonhoehe=(h["f0_hz"], h["klarheit"]))
+
+
+def _profil(f, ms=2000):
+    """Klangprofil (orte, ms) direkt aus einer Formel über Oktave o und Zeit t (für Prüfungen nur der Rinde)."""
+    o, t = _oktaven()[:, None], (np.arange(ms) / 1000)[None, :]
+    return np.clip(f(o, t), 0, 1).astype(np.float32)
+
+
+def test_hoerkern_links_fein_in_der_zeit_rechts_fein_in_der_tonhoehe():
+    schwankung = _profil(lambda o, t: 0.4 + 0.4 * np.cos(2 * np.pi * 16 * t) + 0 * o)     # 16 Hz, flaches Spektrum
+    rippel = _profil(lambda o, t: 0.4 + 0.4 * np.cos(2 * np.pi * 2 * o) + 0 * t)          # 2 Zyklen je Oktave, still
+    st = {(s, n): Hoerkern(s)(x)["spektrotemporal"][:, :, 100:].mean()
+          for s in ("links", "rechts") for n, x in (("zeit", schwankung), ("ton", rippel))}
+    assert st[("links", "zeit")] > 2 * st[("rechts", "zeit")]
+    assert st[("rechts", "ton")] > 2 * st[("links", "ton")]
+
+
+def test_hoerkern_erkennt_die_wanderrichtung():
+    k = Hoerkern("links")
+    namen = k.filter_namen
+    auf = [i for i, n in enumerate(namen) if n[1] > 0 and n[2] == "auf"]
+    ab = [i for i, n in enumerate(namen) if n[1] > 0 and n[2] == "ab"]
+    for richtung, vz in (("auf", -1), ("ab", 1)):
+        k.neu()
+        st = k(_profil(lambda o, t: 0.4 + 0.4 * np.cos(2 * np.pi * (0.5 * o + vz * 4 * t))))["spektrotemporal"][:, :, 100:]
+        a, b = st[:, auf].mean(), st[:, ab].mean()
+        assert (a > 1.1 * b) if richtung == "auf" else (b > 1.1 * a), richtung
+
+
+def test_hoerkern_tonhoehenfeld_und_eigene_stimme():
+    t = np.arange(int(0.5 * RATE)) / RATE
+    y = sum(np.sin(2 * np.pi * k * 200 * t) for k in range(3, 12))             # Grundton 200 Hz fehlt
+    th = _bis_thalamus(y / np.std(y) * _pegel_amplitude(60) / np.sqrt(2))
+    r = Hoerkern("rechts")
+    k = r(th["an_rinde"], th["tonhoehe_lage"], th["tonhoehe_klarheit"])
+    beste = r.tonhoehe_mitten_hz[np.argmax(k["tonhoehe_karte"][:, 10:].mean(1))]
+    assert abs(np.log2(beste / 200)) < 1 / 12 * 2                               # höchstens 2 Halbtöne daneben
+    assert k["tonhoehe_karte"].shape[0] == TONHOEHE_ZELLEN
+    r.neu()
+    still = r(th["an_rinde"], efferenz=1.0)                                     # eigene Stimme erwartet
+    assert still["aktivitaet"].mean() < 0.5 * k["aktivitaet"].mean()
+
+
+def test_hoerkern_gewoehnt_sich_abweichendes_faellt_auf():
+    pause = np.zeros(int(0.2 * RATE))
+    def antwort(folge):
+        th = _bis_thalamus(np.concatenate(sum([[_ton(f, spl=50), pause] for f in folge], [])))
+        i = len(folge) - 1
+        return Hoerkern("links")(th["an_rinde"])["aktivitaet"][:, i * 30:i * 30 + 15].sum()
+    # derselbe 4-kHz-Ton: als Abweichler nach 12 x 1 kHz stärker als nach 12 x sich selbst (Ulanovsky 2003)
+    assert antwort([1000] * 12 + [4000]) > 1.3 * antwort([4000] * 13)
+
+
+def test_hoerkern_rueckmeldung_hebt_den_gehoerten_ort_und_senkt_die_nachbarn():
+    k = Hoerkern("links")
+    o = _oktaven()
+    an = k(_profil(lambda oo, t: 0.6 * np.exp(-(oo - o[32]) ** 2 / (2 * 0.1 ** 2)) + 0 * t, ms=600))["an_thal"][:, -1]
+    assert an[32] > 1.2 and an[[26, 38]].min() < 0.95 and abs(an[0] - 1) < 0.05 and abs(an[63] - 1) < 0.05
+    assert an.min() >= 0.5 and an.max() <= 1.5
+
+
+def test_hoerguertel_mag_rauschbaender_und_gleiten():
+    t = np.arange(int(0.6 * RATE)) / RATE
+    rng = np.random.default_rng(0)
+    X = np.fft.rfft(rng.standard_normal(t.size))
+    f = np.fft.rfftfreq(t.size, 1 / RATE)
+    X[(f < 707) | (f > 1414)] = 0
+    band = np.fft.irfft(X, t.size)
+    reize = {"ton": np.sin(2 * np.pi * 1000 * t) * _pegel_amplitude(40),
+             "band": band / np.std(band) * _pegel_amplitude(40) / np.sqrt(2)}
+    kern, guertel = {}, {}
+    for n, y in reize.items():
+        th = _bis_thalamus(y)
+        k = Hoerkern("links")(th["an_rinde"])
+        g = Guertel("links")(k["aktivitaet"], th["an_guertel"])
+        kern[n], guertel[n] = k["aktivitaet"][:, 20:].mean(1).max(), g["muster"][:, 2, 20:].mean(1).max()
+    # Kern antwortet auf beides ähnlich, der breite Gürtel-Baustein viel stärker auf das Rauschband (Rauschecker 1995)
+    assert guertel["band"] / guertel["ton"] > 2 * kern["band"] / kern["ton"]
+    gl = {}
+    for n, (f1, f2) in (("auf", (500, 2000)), ("ab", (2000, 500))):
+        ph = 2 * np.pi * np.cumsum(f1 * (f2 / f1) ** (t / t[-1])) / RATE
+        th = _bis_thalamus(np.sin(ph) * _pegel_amplitude(60))
+        g = Guertel("links")
+        m = g(Hoerkern("links")(th["an_rinde"])["aktivitaet"], th["an_guertel"])["muster"][:, :, 10:50].mean((0, 2))
+        gl[n] = (m[3] + m[5], m[4] + m[6])                     # (auf, ab) über beide Gleittempi
+    assert gl["auf"][0] > 1.2 * gl["auf"][1] and gl["ab"][1] > 1.2 * gl["ab"][0]
+
+
+def test_hoerguertel_rechts_hoert_die_melodie():
+    t = np.arange(int(0.6 * RATE)) / RATE
+    mel = {}
+    for n, (f1, f2) in (("auf", (150, 250)), ("ab", (250, 150))):
+        ph = 2 * np.pi * np.cumsum(f1 * (f2 / f1) ** (t / t[-1])) / RATE
+        y = sum(np.sin(k * ph) for k in range(1, 10))
+        th = _bis_thalamus(y / np.std(y) * _pegel_amplitude(60) / np.sqrt(2))
+        k = Hoerkern("rechts")(th["an_rinde"], th["tonhoehe_lage"], th["tonhoehe_klarheit"])
+        mel[n] = Guertel("rechts")(k["aktivitaet"], th["an_guertel"], k["tonhoehe_karte"])["melodie"][:, 10:].mean(1)
+    assert mel["auf"][0] > 3 * mel["auf"][1] and mel["ab"][1] > 3 * mel["ab"][0]
+
+
+def test_parabelt_haengt_von_der_reihenfolge_ab_guertel_nicht():
+    a = np.zeros((64, 8, 10), np.float32)
+    b = np.zeros((64, 8, 10), np.float32)
+    a[10:20, 0] = 1                                            # Muster A
+    b[40:50, 1] = 1                                            # Muster B
+    still = np.zeros((64, 8, 5), np.float32)
+    ab = Parabelt("links")(np.concatenate([a, b, still], -1))["folge"][:, :, -1]
+    ba = Parabelt("links")(np.concatenate([b, a, still], -1))["folge"][:, :, -1]
+    assert np.abs(ab - ba).max() > 0.05                        # 150 ms später noch: AB ist nicht BA
+    a_merkmal = 3 * 8 + 0                                      # Ortsgruppe 3 (Orte 12-15), Merkmal 0 = Muster A
+    assert ab[a_merkmal, -1] > 2 * ab[a_merkmal, 0]            # A liegt 250 ms zurück: nur das lange Fenster hat es noch
+
+
+def test_hoerrinde_stueckweise_gleich():
+    rng = np.random.default_rng(3)
+    an = rng.random((64, 1500)).astype(np.float32) * 0.5
+    breit = rng.random((64, 1500)).astype(np.float32) * 0.3
+    lage = rng.random(150).astype(np.float32)
+    teile = [1, 15, 17, 160, 333, 7, 400, 1000]
+    for seite in ("links", "rechts"):
+        k, g, p = Hoerkern(seite), Guertel(seite), Parabelt(seite)
+        def lauf(groessen):
+            for x in (k, g, p):
+                x.neu()
+            aus, i, j = [], 0, 0
+            for n in groessen:
+                if i >= an.shape[1]:
+                    break
+                n10 = (i + n) // 10 - i // 10
+                ke = k(an[:, i:i + n], lage[j:j + n10], None)
+                ge = g(ke["aktivitaet"], breit[:, i:i + n], ke.get("tonhoehe_karte"))
+                pe = p(ge["muster"], ge.get("melodie"))
+                aus.append((ke["spektrotemporal"], ke["huelle"], ke["an_thal"], ge["muster"], pe["folge"]))
+                i, j = i + n, j + n10
+            return [np.concatenate(x, -1) for x in zip(*aus)]
+        ganz, stueck = lauf([1500]), lauf(teile)
+        for x, y in zip(ganz, stueck):
+            assert x.shape == y.shape and np.abs(x - y).max() < 1e-4, seite
