@@ -1,3 +1,28 @@
+# ===== VERBINDUNGEN (automatisch aus netz.txt, nicht von Hand ändern) =====
+# Modul: Takt, Grundton, Knall (colli), Stand im Hörweg: gebaut, Rechenschritt Huegel
+# Läuft: einmal, Mitte (ein Mikrofon)
+#
+# BEKOMMT VON (8 Modulen):
+#   <- Schnecke (schnecke): Frequenzbänder, Hüllkurven  [Umweg der alten Anima, nicht verdrahtet]
+#   <- Hörnerv (nerv): Feuerraten  [im Hörweg noch nicht angelegt]
+#   <- Einsätze und Lücken (kern): Einsätze, Lautstärke  [verbunden, wirkt, Takt schnell, aktivitaet, physikalisch, 129 Kanäle, Felder stern, lautheit, busch]
+#   <- Klangfarbe und Eigengeräusch (hs_dcn): Klangfarbe, Spektralkerben  [verbunden, wirkt, Takt schnell, aktivitaet, 64 Kanäle, Felder spindel]
+#   <- Richtung (olive): Richtung  [verbunden, wirkt, Takt ton, physikalisch, 2 Kanäle, Felder richtung]
+#   <- Seitliche Schleife (hs_lemniscus): Einsätze, Echohemmung  [verbunden, wirkt, Takt schnell, erregend, hemmend, 128 Kanäle, Felder einsatz, hemmung]
+#   <- Silben und Tempo (links): Rückbahn: Hören von oben einstellen  [verbunden, wirkt, Takt mittel, stellend, 64 Kanäle, Felder rinde_verstaerkung]
+#   <- Tonhöhe und Erregung (rechtsr): Rückbahn: Hören von oben einstellen  [verbunden, wirkt, Takt mittel, stellend, 64 Kanäle, Felder rinde_verstaerkung]
+#
+# SCHICKT AN (9 Module):
+#   -> Tor und Gewöhnung (thal): Takt, Grundton, Knall  [verbunden, wirkt, Takt schnell, aktivitaet, erregend, physikalisch, 516 Kanäle, Felder profil, einsatz, lautheit, modulation, tonhoehe, seite]
+#   -> Notfall-Nebenweg (neben): Knall, Lautstärke  [verbunden, wirkt, Takt schnell, aktivitaet, erregend, 65 Kanäle, Felder einsatz, lautheit]
+#   -> Tonhöhe und Erregung (rechtsr): Grundton  [Umweg der alten Anima, nicht verdrahtet]
+#   -> Ohr-Rückregler (hs_olivoc): Rückbahn von oben  [Steckplatz (Ruhewert 1), Takt langsam, stellend, 1 Kanäle, Felder aufmerksamkeit]
+#   -> Schneller Sehweg (huegel): woher der Ton kommt  [im Hörweg noch nicht angelegt]
+#   -> Brückenkerne (hs_bruecke): Takt, Grundton  [im Hörweg noch nicht angelegt]
+#   -> Weck-Netz (hs_retik): lauter Ton weckt  [im Hörweg noch nicht angelegt]
+#   -> Wach- und Weichenkern (hs_ppt): lauter Ton, Vorwarnung  [im Hörweg noch nicht angelegt]
+#   -> Hör-Tor für den Gürtel (zh_mgd): Klangmuster aus der Hügelrinde  [verbunden, wirkt, Takt schnell, aktivitaet, 64 Kanäle, Felder profil]
+# ===== ENDE VERBINDUNGEN =====
 """Unterer Hügel (Colliculus inferior), Stufe 5 des vollständigen Nachbaus: Rechenschritte nach Vorbild der großen
 Sammelstelle im Mittelhirn. Fast alle Bahnen von unten laufen hier zusammen, bevor es zum Thalamus geht.
 

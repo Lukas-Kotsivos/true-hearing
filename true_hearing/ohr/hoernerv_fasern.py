@@ -1,3 +1,38 @@
+# ===== VERBINDUNGEN (automatisch aus netz.txt, nicht von Hand ändern) =====
+# Modul: Hörnerv (nerv), Stand im Hörweg: gebaut, Rechenschritt Hoerfasern
+# Läuft: einmal, Mitte (ein Mikrofon)
+#
+# BEKOMMT VON (3 Modulen):
+#   <- Schnecke (schnecke): Frequenzbänder  [im Hörweg noch nicht angelegt]
+#   <- Hör-Sinneszellen (si_innere_hz): Glutamat, taktgenau  [verbunden, wirkt, Takt ton, physikalisch, 64 Kanäle, Felder haarzellen]
+#   <- Ohr-Rückregler (hs_olivoc): Hörnervenfasern unter den inneren Haarzellen einstellen (laterale Rückbahn)  [im Hörweg noch nicht angelegt]
+#
+# SCHICKT AN (3 Module):
+#   -> Einsätze und Lücken (kern): Feuerraten  [verbunden, wirkt, Takt ton, physikalisch, 64 Kanäle, Felder hoch]
+#   -> Takt, Grundton, Knall (colli): Feuerraten  [im Hörweg noch nicht angelegt]
+#   -> Klangfarbe und Eigengeräusch (hs_dcn): Feuerraten  [verbunden, wirkt, Takt ton, physikalisch, 64 Kanäle, Felder hoch]
+#
+# ------------------------------------------------------------
+# Modul: Hörnervfasern mittlerer Grundaktivität (si_nerv_mittel), Stand im Hörweg: gebaut, Rechenschritt Hoerfasern
+# Läuft: einmal, Mitte (ein Mikrofon)
+#
+# BEKOMMT VON (0 Modulen):
+#
+# SCHICKT AN (1 Module):
+#   -> Einsätze und Lücken (kern): Fasern mittlerer Grundaktivität  [verbunden, wirkt, fehlt noch in netz.txt, Takt ton, physikalisch, 64 Kanäle, Felder mittel]
+#
+# ------------------------------------------------------------
+# Modul: Fasern für Lautes (si_leise), Stand im Hörweg: gebaut, Rechenschritt Hoerfasern
+# Läuft: einmal, Mitte (ein Mikrofon)
+#
+# BEKOMMT VON (2 Modulen):
+#   <- Hör-Sinneszellen (si_innere_hz): Glutamat bei lauten Tönen  [im Hörweg noch nicht angelegt]
+#   <- Ohr-Rückregler (hs_olivoc): Fasern für Lautes einstellen (laterale Rückbahn)  [im Hörweg noch nicht angelegt]
+#
+# SCHICKT AN (2 Module):
+#   -> Einsätze und Lücken (kern): Feuerraten bei lauten Tönen und Lärm  [verbunden, wirkt, Takt ton, physikalisch, 64 Kanäle, Felder niedrig]
+#   -> Klangfarbe und Eigengeräusch (hs_dcn): Feuerraten bei lauten Tönen  [verbunden, wirkt, Takt ton, physikalisch, 64 Kanäle, Felder niedrig]
+# ===== ENDE VERBINDUNGEN =====
 """Hörnerv, genauere Fassung (Stufe 2 des vollständigen Nachbaus): Rechenschritt nach Vorbild der Hörnervfasern.
 
 Vorbild: Jede innere Haarzelle wird von 10 bis 30 Fasern abgehört. Es gibt drei Sorten (Liberman 1978, Sachs und

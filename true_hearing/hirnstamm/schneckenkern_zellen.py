@@ -1,3 +1,38 @@
+# ===== VERBINDUNGEN (automatisch aus netz.txt, nicht von Hand ändern) =====
+# Modul: Einsätze und Lücken (kern), Stand im Hörweg: gebaut, Rechenschritt Schneckenkernzellen
+# Läuft: einmal, Mitte (ein Mikrofon)
+#
+# BEKOMMT VON (5 Modulen):
+#   <- Schnecke (schnecke): Frequenzbänder, am Hörnerv vorbei  [Umweg der alten Anima, nicht verdrahtet]
+#   <- Hörnerv (nerv): Feuerraten  [verbunden, wirkt, Takt ton, physikalisch, 64 Kanäle, Felder hoch]
+#   <- Fasern für Lautes (si_leise): Feuerraten bei lauten Tönen und Lärm  [verbunden, wirkt, Takt ton, physikalisch, 64 Kanäle, Felder niedrig]
+#   <- Ohr-Rückregler (hs_olivoc): Abzweig: Schneckenkern mit einstellen  [im Hörweg noch nicht angelegt]
+#   <- Hörnervfasern mittlerer Grundaktivität (si_nerv_mittel): Fasern mittlerer Grundaktivität  [verbunden, wirkt, fehlt noch in netz.txt, Takt ton, physikalisch, 64 Kanäle, Felder mittel]
+#
+# SCHICKT AN (9 Module):
+#   -> Takt, Grundton, Knall (colli): Einsätze, Lautstärke  [verbunden, wirkt, Takt schnell, aktivitaet, physikalisch, 129 Kanäle, Felder stern, lautheit, busch]
+#   -> Richtung (olive): beide Ohren vergleichen, über den Trapezkörper auch zur Gegenseite  [verbunden, wirkt, Takt ton, physikalisch, 64 Kanäle, Felder busch]
+#   -> Tor und Gewöhnung (thal): Einsätze (Nebenweg)  [im Hörweg noch nicht angelegt]
+#   -> Silben und Tempo (links): Silbeneinsätze  [Umweg der alten Anima, nicht verdrahtet]
+#   -> Seitliche Schleife (hs_lemniscus): Einsätze, genaues Timing  [verbunden, wirkt, Takt schnell, aktivitaet, 64 Kanäle, Felder oktopus]
+#   -> Ohr-Rückregler (hs_olivoc): Lautstärke im Lärm  [im Hörweg noch nicht angelegt]
+#   -> Schreckreflex (hs_schreck): plötzlicher lauter Einsatz  [im Hörweg noch nicht angelegt, Verzögerung laut Karte unter 10 ms]
+#   -> Notfall-Nebenweg (neben): Einsätze, kurzer Weg  [im Hörweg noch nicht angelegt]
+#   -> Gesichtskern (hs_facialis): lauter Ton: Steigbügelreflex  [im Hörweg noch nicht angelegt, Verzögerung laut Karte um 10 ms]
+#
+# ------------------------------------------------------------
+# Modul: Klangfarbe und Eigengeräusch (hs_dcn), Stand im Hörweg: gebaut, Rechenschritt Schneckenkernzellen
+# Läuft: einmal, Mitte (ein Mikrofon)
+#
+# BEKOMMT VON (4 Modulen):
+#   <- Hörnerv (nerv): Feuerraten  [verbunden, wirkt, Takt ton, physikalisch, 64 Kanäle, Felder hoch]
+#   <- Fasern für Lautes (si_leise): Feuerraten bei lauten Tönen  [verbunden, wirkt, Takt ton, physikalisch, 64 Kanäle, Felder niedrig]
+#   <- Lärmschmerz-Fasern (si_typ2): zu laut, Schaden  [im Hörweg noch nicht angelegt]
+#   <- Mund- und Gesichtsgefühl (hs_trigsens): eigene Mundbewegung  [Steckplatz (Ruhewert 0), Takt mittel, hemmend, 64 Kanäle, Felder eigenbewegung]
+#
+# SCHICKT AN (1 Module):
+#   -> Takt, Grundton, Knall (colli): Klangfarbe, Spektralkerben  [verbunden, wirkt, Takt schnell, aktivitaet, 64 Kanäle, Felder spindel]
+# ===== ENDE VERBINDUNGEN =====
 """Schneckenkern mit seinen Zellarten (Stufe 3 des vollständigen Nachbaus): Rechenschritte nach Vorbild der ersten
 Umschaltstation im Hirnstamm. Hier teilt sich der Hörweg in parallele Bahnen, jede Zellart zieht etwas anderes heraus.
 

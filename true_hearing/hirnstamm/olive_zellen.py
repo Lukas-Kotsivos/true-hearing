@@ -1,3 +1,65 @@
+# ===== VERBINDUNGEN (automatisch aus netz.txt, nicht von Hand ändern) =====
+# Modul: Richtung (olive), Stand im Hörweg: gebaut, Rechenschritt Olive
+# Läuft: einmal, Mitte (ein Mikrofon)
+#
+# BEKOMMT VON (1 Modulen):
+#   <- Einsätze und Lücken (kern): beide Ohren vergleichen, über den Trapezkörper auch zur Gegenseite  [verbunden, wirkt, Takt ton, physikalisch, 64 Kanäle, Felder busch]
+#
+# SCHICKT AN (2 Module):
+#   -> Takt, Grundton, Knall (colli): Richtung  [verbunden, wirkt, Takt ton, physikalisch, 2 Kanäle, Felder richtung]
+#   -> Seitliche Schleife (hs_lemniscus): Richtung, Pegelvergleich  [im Hörweg noch nicht angelegt]
+#
+# ------------------------------------------------------------
+# Modul: Ohr-Rückregler (hs_olivoc), Stand im Hörweg: gebaut, Rechenschritt Olive
+# Läuft: einmal, Mitte (ein Mikrofon)
+#
+# BEKOMMT VON (2 Modulen):
+#   <- Einsätze und Lücken (kern): Lautstärke im Lärm  [im Hörweg noch nicht angelegt]
+#   <- Takt, Grundton, Knall (colli): Rückbahn von oben  [Steckplatz (Ruhewert 1), Takt langsam, stellend, 1 Kanäle, Felder aufmerksamkeit]
+#
+# SCHICKT AN (4 Module):
+#   -> Verstärker-Haarzellen (si_aeussere_hz): Verstärkung herunter (mediale Rückbahn)  [verbunden, wirkt, Verzögerung 25 ms (im Rechenschritt Innenohr), Takt schnell, stellend, 1 Kanäle, Felder moc]
+#   -> Einsätze und Lücken (kern): Abzweig: Schneckenkern mit einstellen  [im Hörweg noch nicht angelegt]
+#   -> Hörnerv (nerv): Hörnervenfasern unter den inneren Haarzellen einstellen (laterale Rückbahn)  [im Hörweg noch nicht angelegt]
+#   -> Fasern für Lautes (si_leise): Fasern für Lautes einstellen (laterale Rückbahn)  [im Hörweg noch nicht angelegt]
+#
+# ------------------------------------------------------------
+# Modul: Gesichtskern (hs_facialis), Stand im Hörweg: gebaut, Rechenschritt Olive
+# Läuft: einmal, Mitte (ein Mikrofon)
+#
+# BEKOMMT VON (10 Modulen):
+#   <- Einsätze und Lücken (kern): lauter Ton: Steigbügelreflex  [im Hörweg noch nicht angelegt, Verzögerung laut Karte um 10 ms]
+#   <- Gefühlslaute (hoehle): Lachen  [im Hörweg noch nicht angelegt]
+#   <- Lautmuster (hs_vokal): Lippen, Mundform  [im Hörweg noch nicht angelegt]
+#   <- Mund- und Gesichtsgefühl (hs_trigsens): Lidschlag bei Berührung  [im Hörweg noch nicht angelegt]
+#   <- Schluckmuster (hs_schluck): Lippen schließen  [im Hörweg noch nicht angelegt]
+#   <- Schreckreflex (hs_schreck): Blinzeln  [im Hörweg noch nicht angelegt]
+#   <- Schlafstarre (hs_atonie): stumm  [im Hörweg noch nicht angelegt]
+#   <- Gelernter Lidschlag (hs_rot_gross): gelernter Lidschlag, Zeitpunkt (gekreuzt)  [im Hörweg noch nicht angelegt]
+#   <- Sprech- und Gesichtsmotorik (motorik): Lippen  [im Hörweg noch nicht angelegt]
+#   <- Gewollte Mimik (st_mimik): gewollte Mimik  [im Hörweg noch nicht angelegt]
+#
+# SCHICKT AN (8 Module):
+#   -> Mittelohr-Dämpfer (si_ohrmuskeln): Steigbügelmuskel spannen  [verbunden, wirkt, Verzögerung 60 ms (im Rechenschritt Mittelohr), Takt schnell, stellend, 1 Kanäle, Felder reflex]
+#   -> Lider und Blinzeln (si_lider): Blinzeln, Lid schließen  [im Hörweg noch nicht angelegt]
+#   -> Lächeln (si_lachmuskel): Lächeln  [im Hörweg noch nicht angelegt]
+#   -> Lachfältchen (si_augenring): Lachfältchen  [im Hörweg noch nicht angelegt]
+#   -> Stirn und Brauen (si_stirnmuskel): Brauen  [im Hörweg noch nicht angelegt]
+#   -> Mundwinkel und Nase (si_mundwinkel): Mundwinkel, Nase  [im Hörweg noch nicht angelegt]
+#   -> Lippen (si_lippen): Lippen formen  [im Hörweg noch nicht angelegt]
+#   -> Rachen (si_rachen): Zungenbein hinten heben  [im Hörweg noch nicht angelegt]
+#
+# ------------------------------------------------------------
+# Modul: Seitliche Schleife (hs_lemniscus), Stand im Hörweg: gebaut, Rechenschritt Schleifenbahn
+# Läuft: einmal, Mitte (ein Mikrofon)
+#
+# BEKOMMT VON (2 Modulen):
+#   <- Einsätze und Lücken (kern): Einsätze, genaues Timing  [verbunden, wirkt, Takt schnell, aktivitaet, 64 Kanäle, Felder oktopus]
+#   <- Richtung (olive): Richtung, Pegelvergleich  [im Hörweg noch nicht angelegt]
+#
+# SCHICKT AN (1 Module):
+#   -> Takt, Grundton, Knall (colli): Einsätze, Echohemmung  [verbunden, wirkt, Takt schnell, erregend, hemmend, 128 Kanäle, Felder einsatz, hemmung]
+# ===== ENDE VERBINDUNGEN =====
 """Obere Olive und seitliche Schleifenbahn (Stufe 4 des vollständigen Nachbaus).
 
 Obere Olive, Vorbild und Rechnung:

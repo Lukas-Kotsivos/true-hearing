@@ -638,3 +638,21 @@ def test_hoerrinde_stueckweise_gleich():
         ganz, stueck = lauf([1500]), lauf(teile)
         for x, y in zip(ganz, stueck):
             assert x.shape == y.shape and np.abs(x - y).max() < 1e-4, seite
+
+
+def test_verbindungskopf_jeder_datei_passt_zur_leitungsliste():
+    import os
+    from true_hearing import verbindungen_kopf as vk
+    for datei, ids in vk.bausteine_je_datei().items():
+        text = open(os.path.join(vk.HIER, datei), encoding="utf-8").read()
+        assert text.startswith(vk.ANF), f"{datei}: Kopf fehlt oder steht nicht ganz oben"
+        kopf = vk.kopf_lesen(text)
+        im_kopf = {}
+        for a, b, zustand in kopf:
+            if zustand.startswith(("verbunden", "Steckplatz")):
+                im_kopf[f"{a}>{b}"] = zustand
+        erwartet = {l.name: l for l in LEITUNGEN if l.von in ids or l.nach in ids}
+        assert set(im_kopf) == set(erwartet), (datei, set(im_kopf) ^ set(erwartet))
+        for name, zustand in im_kopf.items():
+            assert zustand.startswith("Steckplatz") == ist_steckplatz(erwartet[name]), (datei, name)
+            assert f"Takt {erwartet[name].takt}" in zustand, (datei, name)

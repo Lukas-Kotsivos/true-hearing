@@ -1,3 +1,57 @@
+# ===== VERBINDUNGEN (automatisch aus netz.txt, nicht von Hand ändern) =====
+# Modul: Schnecke (schnecke), Stand im Hörweg: gebaut, Rechenschritt Innenohr
+# Läuft: einmal, Mitte (ein Mikrofon)
+#
+# BEKOMMT VON (3 Modulen):
+#   <- Außenohr-Filter (aussen): Ton  [Umweg der alten Anima, nicht verdrahtet]
+#   <- Trommelfell und Knöchelchen (si_mittelohr): Steigbügel am ovalen Fenster  [verbunden, wirkt, Takt ton, physikalisch, 1 Kanäle, Felder schwingung]
+#   <- Stimme (stimme): eigene Stimme über den Schädelknochen  [im Hörweg noch nicht angelegt]
+#
+# SCHICKT AN (8 Module):
+#   -> Hörnerv (nerv): Frequenzbänder  [im Hörweg noch nicht angelegt]
+#   -> Einsätze und Lücken (kern): Frequenzbänder, am Hörnerv vorbei  [Umweg der alten Anima, nicht verdrahtet]
+#   -> Takt, Grundton, Knall (colli): Frequenzbänder, Hüllkurven  [Umweg der alten Anima, nicht verdrahtet]
+#   -> Tor und Gewöhnung (thal): Hüllkurven fürs Tor  [Umweg der alten Anima, nicht verdrahtet]
+#   -> Silben und Tempo (links): Hüllkurven für Silben  [Umweg der alten Anima, nicht verdrahtet]
+#   -> Tonhöhe und Erregung (rechtsr): Klangfarbe  [Umweg der alten Anima, nicht verdrahtet]
+#   -> Wort-Erkennung (nachbau): Lautmerkmale  [Umweg der alten Anima, nicht verdrahtet]
+#   -> Frequenzkarte (si_basilar): Wanderwelle  [im Hörweg noch nicht angelegt]
+#
+# ------------------------------------------------------------
+# Modul: Frequenzkarte (si_basilar), Stand im Hörweg: gebaut, Rechenschritt Innenohr
+# Läuft: einmal, Mitte (ein Mikrofon)
+#
+# BEKOMMT VON (2 Modulen):
+#   <- Schnecke (schnecke): Wanderwelle  [im Hörweg noch nicht angelegt]
+#   <- Verstärker-Haarzellen (si_aeussere_hz): Verstärkung leiser Töne, schärfere Bänder  [verbunden, im selben Rechenschritt, Takt ton, physikalisch, 64 Kanäle, Felder verstaerkung]
+#
+# SCHICKT AN (2 Module):
+#   -> Verstärker-Haarzellen (si_aeussere_hz): Auslenkung je Ort  [verbunden, im selben Rechenschritt, Takt ton, physikalisch, 64 Kanäle, Felder schwingung]
+#   -> Hör-Sinneszellen (si_innere_hz): Auslenkung je Ort  [verbunden, im selben Rechenschritt, Takt ton, physikalisch, 64 Kanäle, Felder schwingung]
+#
+# ------------------------------------------------------------
+# Modul: Verstärker-Haarzellen (si_aeussere_hz), Stand im Hörweg: gebaut, Rechenschritt Innenohr
+# Läuft: einmal, Mitte (ein Mikrofon)
+#
+# BEKOMMT VON (2 Modulen):
+#   <- Frequenzkarte (si_basilar): Auslenkung je Ort  [verbunden, im selben Rechenschritt, Takt ton, physikalisch, 64 Kanäle, Felder schwingung]
+#   <- Ohr-Rückregler (hs_olivoc): Verstärkung herunter (mediale Rückbahn)  [verbunden, wirkt, Verzögerung 25 ms (im Rechenschritt Innenohr), Takt schnell, stellend, 1 Kanäle, Felder moc]
+#
+# SCHICKT AN (2 Module):
+#   -> Frequenzkarte (si_basilar): Verstärkung leiser Töne, schärfere Bänder  [verbunden, im selben Rechenschritt, Takt ton, physikalisch, 64 Kanäle, Felder verstaerkung]
+#   -> Lärmschmerz-Fasern (si_typ2): Zustand der Verstärker  [im Hörweg noch nicht angelegt]
+#
+# ------------------------------------------------------------
+# Modul: Hör-Sinneszellen (si_innere_hz), Stand im Hörweg: gebaut, Rechenschritt Innenohr
+# Läuft: einmal, Mitte (ein Mikrofon)
+#
+# BEKOMMT VON (1 Modulen):
+#   <- Frequenzkarte (si_basilar): Auslenkung je Ort  [verbunden, im selben Rechenschritt, Takt ton, physikalisch, 64 Kanäle, Felder schwingung]
+#
+# SCHICKT AN (2 Module):
+#   -> Hörnerv (nerv): Glutamat, taktgenau  [verbunden, wirkt, Takt ton, physikalisch, 64 Kanäle, Felder haarzellen]
+#   -> Fasern für Lautes (si_leise): Glutamat bei lauten Tönen  [im Hörweg noch nicht angelegt]
+# ===== ENDE VERBINDUNGEN =====
 """Innenohr, genauere Fassung (Stufe 1 des vollständigen Nachbaus): Rechenschritte nach Vorbild von Basilarmembran,
 äußeren Haarzellen, innerer Haarzelle und der Rückmeldung aus dem Hirnstamm (medial-olivocochleäres System).
 

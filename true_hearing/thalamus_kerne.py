@@ -1,3 +1,103 @@
+# ===== VERBINDUNGEN (automatisch aus netz.txt, nicht von Hand ändern) =====
+# Modul: Tor und Gewöhnung (thal), Stand im Hörweg: gebaut, Rechenschritt Thalamus
+# Läuft: einmal, Mitte (ein Mikrofon); in der Karte mit zwei Hälften zweimal (Endung __l und __r)
+#
+# BEKOMMT VON (7 Modulen):
+#   <- Schnecke (schnecke): Hüllkurven fürs Tor  [Umweg der alten Anima, nicht verdrahtet]
+#   <- Einsätze und Lücken (kern): Einsätze (Nebenweg)  [im Hörweg noch nicht angelegt]
+#   <- Takt, Grundton, Knall (colli): Takt, Grundton, Knall  [verbunden, wirkt, Takt schnell, aktivitaet, erregend, physikalisch, 516 Kanäle, Felder profil, einsatz, lautheit, modulation, tonhoehe, seite]
+#   <- Wachheit und Alarm (hs_lc): Hören schärfen  [im Hörweg noch nicht angelegt]
+#   <- Thalamus-Torschale (rtn): Tor fürs Hören enger oder weiter  [verbunden, im selben Rechenschritt, Takt schnell, stellend, 1 Kanäle, Felder tor]
+#   <- Silben und Tempo (links): Rückmeldung aus Schicht 6, Erwartung  [verbunden, wirkt, Takt mittel, stellend, 64 Kanäle, Felder rinde_verstaerkung]
+#   <- Tonhöhe und Erregung (rechtsr): Rückmeldung aus Schicht 6  [verbunden, wirkt, Takt mittel, stellend, 64 Kanäle, Felder rinde_verstaerkung]
+#
+# SCHICKT AN (3 Module):
+#   -> Silben und Tempo (links): Hörsignal  [verbunden, wirkt, Takt schnell, aktivitaet, 64 Kanäle, Felder an_rinde]
+#   -> Tonhöhe und Erregung (rechtsr): Hörsignal  [verbunden, wirkt, Takt schnell, aktivitaet, 66 Kanäle, Felder an_rinde, tonhoehe_lage, tonhoehe_klarheit]
+#   -> Thalamus-Torschale (rtn): Kopie des Hörsignals an die Torschale  [im Hörweg noch nicht angelegt]
+#
+# ------------------------------------------------------------
+# Modul: Notfall-Nebenweg (neben), Stand im Hörweg: gebaut, Rechenschritt Thalamus
+# Läuft: einmal, Mitte (ein Mikrofon); in der Karte mit zwei Hälften zweimal (Endung __l und __r)
+#
+# BEKOMMT VON (4 Modulen):
+#   <- Einsätze und Lücken (kern): Einsätze, kurzer Weg  [im Hörweg noch nicht angelegt]
+#   <- Takt, Grundton, Knall (colli): Knall, Lautstärke  [verbunden, wirkt, Takt schnell, aktivitaet, erregend, 65 Kanäle, Felder einsatz, lautheit]
+#   <- Thalamus-Torschale (rtn): Tor für den Notfallweg  [im Hörweg noch nicht angelegt]
+#   <- Silben und Tempo (links): Rückmeldung aus Schicht 6  [im Hörweg noch nicht angelegt]
+#
+# SCHICKT AN (3 Module):
+#   -> Mandelkern (mandel): Knall, kurzer Weg  [verbunden, wirkt, Takt schnell, erregend, 1 Kanäle, Felder schnellweg, Verzögerung laut Karte etwa 12 ms bei der Ratte, der Rindenweg braucht etwa doppelt so lange (Quirk, Repa und LeDoux 1995)]
+#   -> Eingang des Mandelkerns (li_la): Knall, kurzer Weg  [im Hörweg noch nicht angelegt]
+#   -> Thalamus-Torschale (rtn): Kopie an die Torschale  [im Hörweg noch nicht angelegt]
+#
+# ------------------------------------------------------------
+# Modul: Thalamus-Torschale (rtn), Stand im Hörweg: gebaut, Rechenschritt Thalamus
+# Läuft: einmal, Mitte (ein Mikrofon); in der Karte mit zwei Hälften zweimal (Endung __l und __r)
+#
+# BEKOMMT VON (26 Modulen):
+#   <- Weck-Netz (hs_retik): Torschale lösen  [Steckplatz (Ruhewert 1), Takt langsam, stellend, 1 Kanäle, Felder wach]
+#   <- Wach- und Weichenkern (hs_ppt): Torschale lösen  [im Hörweg noch nicht angelegt]
+#   <- Tor und Gewöhnung (thal): Kopie des Hörsignals an die Torschale  [im Hörweg noch nicht angelegt]
+#   <- Hör-Tor für den Gürtel (zh_mgd): Kopie an die Torschale  [im Hörweg noch nicht angelegt]
+#   <- Notfall-Nebenweg (neben): Kopie an die Torschale  [im Hörweg noch nicht angelegt]
+#   <- Seh-Tor (sehen): Kopie des Bildes an die Torschale  [im Hörweg noch nicht angelegt]
+#   <- Mund und Gesicht spüren (zh_vpm): Kopie an die Torschale  [im Hörweg noch nicht angelegt]
+#   <- Geschmacks-Tor (zh_vpmpc): Kopie an die Torschale  [im Hörweg noch nicht angelegt]
+#   <- Körpergefühl-Tor (zh_vmpo): Kopie an die Torschale  [im Hörweg noch nicht angelegt]
+#   <- Körper und Atem spüren (zh_vpl): Kopie an die Torschale  [im Hörweg noch nicht angelegt]
+#   <- Bewegungs-Tor (zh_vavl): Kopie an die Torschale  [im Hörweg noch nicht angelegt]
+#   <- Kleinhirn-Tor (zh_vlp): Kopie an die Torschale  [im Hörweg noch nicht angelegt]
+#   <- Denk-Thalamus (mdthal): Kopie an die Torschale  [im Hörweg noch nicht angelegt]
+#   <- Seh-Kissen (pulvinar): Kopie an die Torschale  [im Hörweg noch nicht angelegt]
+#   <- Erinnerungs-Tor vorn (zh_ant): Kopie an die Torschale  [im Hörweg noch nicht angelegt]
+#   <- Seh-Scheitel-Tor (zh_lp): Kopie an die Torschale  [im Hörweg noch nicht angelegt]
+#   <- Weckruf für die Auswahl (zh_cm): Kopie an die Torschale  [im Hörweg noch nicht angelegt]
+#   <- Mandelkern (mandel): aufhorchen  [im Hörweg noch nicht angelegt]
+#   <- Bremse außen (gpe): hemmt die Thalamus-Torschale  [im Hörweg noch nicht angelegt]
+#   <- Belohnungs-Ausgang (bg_vp): Tor stellen  [im Hörweg noch nicht angelegt]
+#   <- Acetylcholin-Kern (ach): Tor öffnen  [im Hörweg noch nicht angelegt]
+#   <- Weck-Zellen Vorderhirn (bg_wachbf): Tor fürs Wachsein  [im Hörweg noch nicht angelegt]
+#   <- Silben und Tempo (links): Tor stellen  [im Hörweg noch nicht angelegt]
+#   <- Aufmerksamkeit lenken (aufm): hinhören, hinsehen  [Steckplatz (Ruhewert 1), Takt langsam, stellend, 1 Kanäle, Felder aufmerksamkeit]
+#   <- Sehrinde (sehrinde): Tor stellen  [im Hörweg noch nicht angelegt]
+#   <- Tiefschlaf-Welle (nz_langsamwelle): Spindeln auslösen  [im Hörweg noch nicht angelegt]
+#
+# SCHICKT AN (13 Module):
+#   -> Tor und Gewöhnung (thal): Tor fürs Hören enger oder weiter  [verbunden, im selben Rechenschritt, Takt schnell, stellend, 1 Kanäle, Felder tor]
+#   -> Hör-Tor für den Gürtel (zh_mgd): Tor für Klangmuster enger oder weiter  [im Hörweg noch nicht angelegt]
+#   -> Notfall-Nebenweg (neben): Tor für den Notfallweg  [im Hörweg noch nicht angelegt]
+#   -> Seh-Tor (sehen): Tor fürs Sehen enger oder weiter  [im Hörweg noch nicht angelegt]
+#   -> Seh-Kissen (pulvinar): Tor für den Sehblick enger oder weiter  [im Hörweg noch nicht angelegt]
+#   -> Seh-Scheitel-Tor (zh_lp): Tor für Blickziele  [im Hörweg noch nicht angelegt]
+#   -> Denk-Thalamus (mdthal): Tor für Gedanken enger oder weiter  [im Hörweg noch nicht angelegt]
+#   -> Bewegungs-Tor (zh_vavl): Tor fürs Sprechen enger oder weiter  [im Hörweg noch nicht angelegt]
+#   -> Kleinhirn-Tor (zh_vlp): Tor für den Kleinhirn-Takt  [im Hörweg noch nicht angelegt]
+#   -> Mund und Gesicht spüren (zh_vpm): Tor fürs Mundgefühl  [im Hörweg noch nicht angelegt]
+#   -> Erinnerungs-Tor vorn (zh_ant): Tor fürs Erinnern  [im Hörweg noch nicht angelegt]
+#   -> Weckruf für die Auswahl (zh_cm): Tor für den Weckruf  [im Hörweg noch nicht angelegt]
+#   -> Tiefschlaf-Welle (nz_langsamwelle): Schlafspindeln im Auf-Zustand  [im Hörweg noch nicht angelegt]
+#
+# ------------------------------------------------------------
+# Modul: Hör-Tor für den Gürtel (zh_mgd), Stand im Hörweg: gebaut, Rechenschritt Thalamus
+# Läuft: einmal, Mitte (ein Mikrofon); in der Karte mit zwei Hälften zweimal (Endung __l und __r)
+#
+# BEKOMMT VON (6 Modulen):
+#   <- Takt, Grundton, Knall (colli): Klangmuster aus der Hügelrinde  [verbunden, wirkt, Takt schnell, aktivitaet, 64 Kanäle, Felder profil]
+#   <- Thalamus-Torschale (rtn): Tor für Klangmuster enger oder weiter  [im Hörweg noch nicht angelegt]
+#   <- Lautmuster links (sl_guertel_l): Rückmeldung aus Schicht 6 und Treiber aus Schicht 5  [im Hörweg noch nicht angelegt]
+#   <- Lautfolgen links (sl_parabelt_l): Rückmeldung aus Schicht 6  [im Hörweg noch nicht angelegt]
+#   <- Klangmuster rechts (sl_guertel_r): Rückmeldung aus Schicht 6 und Treiber aus Schicht 5  [im Hörweg noch nicht angelegt]
+#   <- Klangfolgen rechts (sl_parabelt_r): Rückmeldung aus Schicht 6  [im Hörweg noch nicht angelegt]
+#
+# SCHICKT AN (6 Module):
+#   -> Lautmuster links (sl_guertel_l): Klangmuster, links  [verbunden, wirkt, Takt schnell, aktivitaet, 64 Kanäle, Felder an_guertel]
+#   -> Klangmuster rechts (sl_guertel_r): Klangmuster, rechts  [verbunden, wirkt, Takt schnell, aktivitaet, 64 Kanäle, Felder an_guertel]
+#   -> Lautfolgen links (sl_parabelt_l): Lautfolgen, Nebenweg  [im Hörweg noch nicht angelegt]
+#   -> Klangfolgen rechts (sl_parabelt_r): Klangfolgen, Nebenweg  [im Hörweg noch nicht angelegt]
+#   -> Thalamus-Torschale (rtn): Kopie an die Torschale  [im Hörweg noch nicht angelegt]
+#   -> Geräusche erkennen (sl_geraeusche): Klang, Nebenweg  [im Hörweg noch nicht angelegt]
+# ===== ENDE VERBINDUNGEN =====
 """Hör-Thalamus (Corpus geniculatum mediale), Stufe 5 des vollständigen Nachbaus: Rechenschritte nach Vorbild der
 letzten Umschaltstelle vor der Hörrinde.
 

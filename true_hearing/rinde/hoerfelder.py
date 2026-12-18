@@ -1,3 +1,147 @@
+# ===== VERBINDUNGEN (automatisch aus netz.txt, nicht von Hand ändern) =====
+# Modul: Silben und Tempo (links), Stand im Hörweg: gebaut, Rechenschritt Hoerkern
+# Läuft: einmal, Mitte (ein Mikrofon)
+#
+# BEKOMMT VON (12 Modulen):
+#   <- Schnecke (schnecke): Hüllkurven für Silben  [Umweg der alten Anima, nicht verdrahtet]
+#   <- Einsätze und Lücken (kern): Silbeneinsätze  [Umweg der alten Anima, nicht verdrahtet]
+#   <- Tor und Gewöhnung (thal): Hörsignal  [verbunden, wirkt, Takt schnell, aktivitaet, 64 Kanäle, Felder an_rinde]
+#   <- Acetylcholin-Kern (ach): schärfen  [im Hörweg noch nicht angelegt]
+#   <- Balken (balken): Hörsignal der rechten Hörrinde  [im Hörweg noch nicht angelegt, Verzögerung laut Karte etwa 10 bis 20 ms (Ringo 1994)]
+#   <- Vormauer (in_claustrum): Ablenkung dämpfen  [im Hörweg noch nicht angelegt]
+#   <- Eigene Stimme erkennen (efferenz): eigene Stimme früh dämpfen  [Steckplatz (Ruhewert 0), Takt mittel, hemmend, 1 Kanäle, Felder eigene_stimme, Verzögerung laut Karte etwa 100 ms]
+#   <- Lautmuster links (sl_guertel_l): Rückmeldung  [Steckplatz (Ruhewert 1), Takt mittel, stellend, 64 Kanäle, Felder von_oben]
+#   <- Silben- und Satztakt (nz_sprachtakt): Lauttakt im Silbentakt  [im Hörweg noch nicht angelegt]
+#   <- Schneller Gleichtakt (nz_gamma): Laute bündeln  [im Hörweg noch nicht angelegt]
+#   <- Halte-Takt von oben (nz_beta): Erwartung von oben  [im Hörweg noch nicht angelegt]
+#   <- Ausblend-Takt (nz_alpha): ausblenden  [im Hörweg noch nicht angelegt]
+#
+# SCHICKT AN (10 Module):
+#   -> Verteiler (verteiler): Tempo, Silben  [im Hörweg noch nicht angelegt]
+#   -> Lautmuster links (sl_guertel_l): Silbeneinsätze, schnelle Lautwechsel  [verbunden, wirkt, Takt mittel, aktivitaet, 64 Kanäle, Felder aktivitaet]
+#   -> Takt, Grundton, Knall (colli): Rückbahn: Hören von oben einstellen  [verbunden, wirkt, Takt mittel, stellend, 64 Kanäle, Felder rinde_verstaerkung]
+#   -> Tor und Gewöhnung (thal): Rückmeldung aus Schicht 6, Erwartung  [verbunden, wirkt, Takt mittel, stellend, 64 Kanäle, Felder rinde_verstaerkung]
+#   -> Thalamus-Torschale (rtn): Tor stellen  [im Hörweg noch nicht angelegt]
+#   -> Notfall-Nebenweg (neben): Rückmeldung aus Schicht 6  [im Hörweg noch nicht angelegt]
+#   -> Balken (balken): Hörsignal, Silben  [im Hörweg noch nicht angelegt]
+#   -> Körper und Sinne verbinden (in_mitte): Gehörtes  [im Hörweg noch nicht angelegt]
+#   -> Vormauer (in_claustrum): Hörbild  [im Hörweg noch nicht angelegt]
+#   -> Silben- und Satztakt (nz_sprachtakt): Hüllkurve der Sprache  [verbunden, wirkt, Takt mittel, aktivitaet, 1 Kanäle, Felder huelle]
+#
+# ------------------------------------------------------------
+# Modul: Tonhöhe und Erregung (rechtsr), Stand im Hörweg: gebaut, Rechenschritt Hoerkern
+# Läuft: einmal, Mitte (ein Mikrofon)
+#
+# BEKOMMT VON (10 Modulen):
+#   <- Schnecke (schnecke): Klangfarbe  [Umweg der alten Anima, nicht verdrahtet]
+#   <- Takt, Grundton, Knall (colli): Grundton  [Umweg der alten Anima, nicht verdrahtet]
+#   <- Tor und Gewöhnung (thal): Hörsignal  [verbunden, wirkt, Takt schnell, aktivitaet, 66 Kanäle, Felder an_rinde, tonhoehe_lage, tonhoehe_klarheit]
+#   <- Acetylcholin-Kern (ach): schärfen  [im Hörweg noch nicht angelegt]
+#   <- Balken (balken): Hörsignal der linken Hörrinde  [im Hörweg noch nicht angelegt]
+#   <- Eigene Stimme erkennen (efferenz): eigene Stimme früh dämpfen  [Steckplatz (Ruhewert 0), Takt mittel, hemmend, 1 Kanäle, Felder eigene_stimme, Verzögerung laut Karte etwa 100 ms]
+#   <- Klangmuster rechts (sl_guertel_r): Rückmeldung  [Steckplatz (Ruhewert 1), Takt mittel, stellend, 64 Kanäle, Felder von_oben]
+#   <- Silben- und Satztakt (nz_sprachtakt): Silben- und Melodietakt  [im Hörweg noch nicht angelegt]
+#   <- Schneller Gleichtakt (nz_gamma): Klang bündeln  [im Hörweg noch nicht angelegt]
+#   <- Ausblend-Takt (nz_alpha): ausblenden  [im Hörweg noch nicht angelegt]
+#
+# SCHICKT AN (11 Module):
+#   -> Wann antworten (wechsel): Grenzton  [Umweg der alten Anima, nicht verdrahtet]
+#   -> Verteiler (verteiler): Lautheit, Melodie, Erregung  [im Hörweg noch nicht angelegt]
+#   -> Liedgedächtnis (musik): Melodieform  [Umweg der alten Anima, nicht verdrahtet]
+#   -> Klangmuster rechts (sl_guertel_r): Klangmuster  [verbunden, wirkt, Takt mittel, aktivitaet, 88 Kanäle, Felder aktivitaet, tonhoehe_karte]
+#   -> Takt, Grundton, Knall (colli): Rückbahn: Hören von oben einstellen  [verbunden, wirkt, Takt mittel, stellend, 64 Kanäle, Felder rinde_verstaerkung]
+#   -> Tor und Gewöhnung (thal): Rückmeldung aus Schicht 6  [verbunden, wirkt, Takt mittel, stellend, 64 Kanäle, Felder rinde_verstaerkung]
+#   -> Balken (balken): Tonfall, Melodie  [im Hörweg noch nicht angelegt]
+#   -> Körper und Sinne verbinden (in_mitte): Gehörtes, Lautheit  [im Hörweg noch nicht angelegt]
+#   -> Stimme spüren (in_stimmspuer): eigene Tonhöhe gehört  [im Hörweg noch nicht angelegt]
+#   -> Eingang des Mandelkerns (li_la): Tonfall, Rindenweg  [im Hörweg noch nicht angelegt]
+#   -> Silben- und Satztakt (nz_sprachtakt): Hüllkurve der Silben  [verbunden, wirkt, Takt mittel, aktivitaet, 1 Kanäle, Felder huelle]
+#
+# ------------------------------------------------------------
+# Modul: Lautmuster links (sl_guertel_l), Stand im Hörweg: gebaut, Rechenschritt Guertel
+# Läuft: einmal, Mitte (ein Mikrofon)
+#
+# BEKOMMT VON (5 Modulen):
+#   <- Hör-Tor für den Gürtel (zh_mgd): Klangmuster, links  [verbunden, wirkt, Takt schnell, aktivitaet, 64 Kanäle, Felder an_guertel]
+#   <- Balken (balken): Klangmuster von rechts  [im Hörweg noch nicht angelegt]
+#   <- Silben und Tempo (links): Silbeneinsätze, schnelle Lautwechsel  [verbunden, wirkt, Takt mittel, aktivitaet, 64 Kanäle, Felder aktivitaet]
+#   <- Lautfolgen links (sl_parabelt_l): Rückmeldung  [Steckplatz (Ruhewert 1), Takt mittel, stellend, 64 Kanäle, Felder von_oben]
+#   <- Aufmerksamkeit lenken (aufm): hinhören  [Steckplatz (Ruhewert 1), Takt langsam, stellend, 1 Kanäle, Felder aufmerksamkeit]
+#
+# SCHICKT AN (5 Module):
+#   -> Lautfolgen links (sl_parabelt_l): Lautmuster  [verbunden, wirkt, Takt mittel, aktivitaet, 512 Kanäle, Felder muster]
+#   -> Klangquellen trennen (sl_planum): Lautmuster, hinterer Teil  [im Hörweg noch nicht angelegt]
+#   -> Silben und Tempo (links): Rückmeldung  [Steckplatz (Ruhewert 1), Takt mittel, stellend, 64 Kanäle, Felder von_oben]
+#   -> Hör-Tor für den Gürtel (zh_mgd): Rückmeldung aus Schicht 6 und Treiber aus Schicht 5  [im Hörweg noch nicht angelegt]
+#   -> Balken (balken): Lautmuster  [im Hörweg noch nicht angelegt]
+#
+# ------------------------------------------------------------
+# Modul: Klangmuster rechts (sl_guertel_r), Stand im Hörweg: gebaut, Rechenschritt Guertel
+# Läuft: einmal, Mitte (ein Mikrofon)
+#
+# BEKOMMT VON (4 Modulen):
+#   <- Hör-Tor für den Gürtel (zh_mgd): Klangmuster, rechts  [verbunden, wirkt, Takt schnell, aktivitaet, 64 Kanäle, Felder an_guertel]
+#   <- Balken (balken): Lautmuster von links  [im Hörweg noch nicht angelegt]
+#   <- Tonhöhe und Erregung (rechtsr): Klangmuster  [verbunden, wirkt, Takt mittel, aktivitaet, 88 Kanäle, Felder aktivitaet, tonhoehe_karte]
+#   <- Klangfolgen rechts (sl_parabelt_r): Rückmeldung  [Steckplatz (Ruhewert 1), Takt mittel, stellend, 64 Kanäle, Felder von_oben]
+#
+# SCHICKT AN (6 Module):
+#   -> Klangfolgen rechts (sl_parabelt_r): Klangmuster  [verbunden, wirkt, Takt mittel, aktivitaet, 514 Kanäle, Felder muster, melodie]
+#   -> Woher kommt der Klang (sl_wohin): Klang, hinterer Teil  [im Hörweg noch nicht angelegt]
+#   -> Unerwartetes hören (sl_abweich): Klangmuster zum Vergleich  [im Hörweg noch nicht angelegt]
+#   -> Tonhöhe und Erregung (rechtsr): Rückmeldung  [Steckplatz (Ruhewert 1), Takt mittel, stellend, 64 Kanäle, Felder von_oben]
+#   -> Hör-Tor für den Gürtel (zh_mgd): Rückmeldung aus Schicht 6 und Treiber aus Schicht 5  [im Hörweg noch nicht angelegt]
+#   -> Balken (balken): Klangmuster  [im Hörweg noch nicht angelegt]
+#
+# ------------------------------------------------------------
+# Modul: Lautfolgen links (sl_parabelt_l), Stand im Hörweg: gebaut, Rechenschritt Parabelt
+# Läuft: einmal, Mitte (ein Mikrofon)
+#
+# BEKOMMT VON (5 Modulen):
+#   <- Hör-Tor für den Gürtel (zh_mgd): Lautfolgen, Nebenweg  [im Hörweg noch nicht angelegt]
+#   <- Balken (balken): Klangfolgen von rechts  [im Hörweg noch nicht angelegt]
+#   <- Lautmuster links (sl_guertel_l): Lautmuster  [verbunden, wirkt, Takt mittel, aktivitaet, 512 Kanäle, Felder muster]
+#   <- Sprachlaute (sl_laute): erwarteter Laut  [im Hörweg noch nicht angelegt]
+#   <- Rückhall zu den Sinnen (nz_rueckhall): bewusste Spur verstärken  [im Hörweg noch nicht angelegt]
+#
+# SCHICKT AN (13 Module):
+#   -> Sprachlaute (sl_laute): Lautfolgen  [verbunden, wirkt, Takt mittel, aktivitaet, 512 Kanäle, Felder folge]
+#   -> Wortgruppen bilden (sl_phrase): vorderer Hörweg (was)  [im Hörweg noch nicht angelegt]
+#   -> Hör-Sprech-Brücke (spt): hinterer Hörweg (wie sprechen)  [verbunden, wirkt, Takt mittel, aktivitaet, 512 Kanäle, Felder folge]
+#   -> Hören und Sehen vereinen (sts): Laute zum Zusammenführen mit den Lippen  [im Hörweg noch nicht angelegt]
+#   -> Lautmuster links (sl_guertel_l): Rückmeldung  [Steckplatz (Ruhewert 1), Takt mittel, stellend, 64 Kanäle, Felder von_oben]
+#   -> Arbeitsgedächtnis (ag): Gehörtes ins Arbeitsgedächtnis  [im Hörweg noch nicht angelegt]
+#   -> Türsteher (tuer): Gehörtes an die Auswahl  [im Hörweg noch nicht angelegt]
+#   -> Kenne ich das (li_peri): Klang kenne ich  [im Hörweg noch nicht angelegt]
+#   -> Balken (balken): Lautfolgen  [im Hörweg noch nicht angelegt]
+#   -> Hör-Tor für den Gürtel (zh_mgd): Rückmeldung aus Schicht 6  [im Hörweg noch nicht angelegt]
+#   -> Wörter abrufen und wählen (st_triang): vorderer Hörweg (was) zum unteren Stirnhirn  [im Hörweg noch nicht angelegt]
+#   -> Eingang des Mandelkerns (li_la): Klang, Rindenweg  [im Hörweg noch nicht angelegt]
+#   -> Begriffsknoten (sl_begriffe): gehörtes Ding zum Begriff  [im Hörweg noch nicht angelegt]
+#
+# ------------------------------------------------------------
+# Modul: Klangfolgen rechts (sl_parabelt_r), Stand im Hörweg: gebaut, Rechenschritt Parabelt
+# Läuft: einmal, Mitte (ein Mikrofon)
+#
+# BEKOMMT VON (5 Modulen):
+#   <- Hör-Tor für den Gürtel (zh_mgd): Klangfolgen, Nebenweg  [im Hörweg noch nicht angelegt]
+#   <- Balken (balken): Lautfolgen von links  [im Hörweg noch nicht angelegt]
+#   <- Klangmuster rechts (sl_guertel_r): Klangmuster  [verbunden, wirkt, Takt mittel, aktivitaet, 514 Kanäle, Felder muster, melodie]
+#   <- Geräusche erkennen (sl_geraeusche): Rückmeldung  [im Hörweg noch nicht angelegt]
+#   <- Rückhall zu den Sinnen (nz_rueckhall): bewusste Spur verstärken  [im Hörweg noch nicht angelegt]
+#
+# SCHICKT AN (10 Module):
+#   -> Ist das eine Stimme (sl_stimmklang): Klangfarbe der Stimme  [verbunden, wirkt, Takt mittel, aktivitaet, 520 Kanäle, Felder folge]
+#   -> Stimmgefühl (gefton): Melodiebögen  [verbunden, wirkt, Takt mittel, aktivitaet, 520 Kanäle, Felder folge]
+#   -> Liedgedächtnis (musik): Melodie über längere Zeit  [im Hörweg noch nicht angelegt]
+#   -> Hören und Sehen vereinen (sts): Tonfall  [im Hörweg noch nicht angelegt]
+#   -> Sprechmelodie planen (melodie): gehörte Melodie zum Angleichen (rechtes Bogenbündel)  [im Hörweg noch nicht angelegt]
+#   -> Klangmuster rechts (sl_guertel_r): Rückmeldung  [Steckplatz (Ruhewert 1), Takt mittel, stellend, 64 Kanäle, Felder von_oben]
+#   -> Balken (balken): Klangfolgen  [im Hörweg noch nicht angelegt]
+#   -> Hör-Tor für den Gürtel (zh_mgd): Rückmeldung aus Schicht 6  [im Hörweg noch nicht angelegt]
+#   -> Eingang des Mandelkerns (li_la): Tonfall, Rindenweg  [im Hörweg noch nicht angelegt]
+#   -> Geräusche erkennen (sl_geraeusche): Klangfolgen  [im Hörweg noch nicht angelegt]
+# ===== ENDE VERBINDUNGEN =====
 """Hörrinde, Stufe 6 des vollständigen Nachbaus: Rechenschritte nach Vorbild von Kern, Gürtel und Parabelt der
 Hörrinde, links und rechts. Eingang ist nur, was der Thalamus durchlässt (kein Weg am Thalamus vorbei).
 

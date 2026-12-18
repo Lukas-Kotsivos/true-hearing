@@ -1,3 +1,36 @@
+# ===== VERBINDUNGEN (automatisch aus netz.txt, nicht von Hand ändern) =====
+# Modul: Außenohr-Filter (aussen), Stand im Hörweg: gebaut, Rechenschritt Mittelohr
+# Läuft: einmal, Mitte (ein Mikrofon)
+#
+# BEKOMMT VON (1 Modulen):
+#   <- Mikrofon (mikro): Ton  [verbunden, wirkt, Takt ton, physikalisch, 1 Kanäle, Felder ton]
+#
+# SCHICKT AN (2 Module):
+#   -> Schnecke (schnecke): Ton  [Umweg der alten Anima, nicht verdrahtet]
+#   -> Trommelfell und Knöchelchen (si_mittelohr): Schall am Trommelfell  [verbunden, im selben Rechenschritt, Takt ton, physikalisch, 1 Kanäle, Felder ton]
+#
+# ------------------------------------------------------------
+# Modul: Trommelfell und Knöchelchen (si_mittelohr), Stand im Hörweg: gebaut, Rechenschritt Mittelohr
+# Läuft: einmal, Mitte (ein Mikrofon)
+#
+# BEKOMMT VON (2 Modulen):
+#   <- Außenohr-Filter (aussen): Schall am Trommelfell  [verbunden, im selben Rechenschritt, Takt ton, physikalisch, 1 Kanäle, Felder ton]
+#   <- Mittelohr-Dämpfer (si_ohrmuskeln): Lautes und eigene Stimme dämpfen  [im Hörweg noch nicht angelegt, Verzögerung laut Karte Reflex nach etwa 25 bis 100 ms, beim Sprechen schon vorher]
+#
+# SCHICKT AN (1 Module):
+#   -> Schnecke (schnecke): Steigbügel am ovalen Fenster  [verbunden, wirkt, Takt ton, physikalisch, 1 Kanäle, Felder schwingung]
+#
+# ------------------------------------------------------------
+# Modul: Mittelohr-Dämpfer (si_ohrmuskeln), Stand im Hörweg: gebaut, Rechenschritt Mittelohr
+# Läuft: einmal, Mitte (ein Mikrofon)
+#
+# BEKOMMT VON (2 Modulen):
+#   <- Gesichtskern (hs_facialis): Steigbügelmuskel spannen  [verbunden, wirkt, Verzögerung 60 ms (im Rechenschritt Mittelohr), Takt schnell, stellend, 1 Kanäle, Felder reflex]
+#   <- Kieferkern (hs_trigmot): Trommelfellspanner  [im Hörweg noch nicht angelegt]
+#
+# SCHICKT AN (1 Module):
+#   -> Trommelfell und Knöchelchen (si_mittelohr): Lautes und eigene Stimme dämpfen  [im Hörweg noch nicht angelegt, Verzögerung laut Karte Reflex nach etwa 25 bis 100 ms, beim Sprechen schon vorher]
+# ===== ENDE VERBINDUNGEN =====
 """Klangfilter am Eingang, Stück für Stück (Stufe 1 des vollständigen Nachbaus).
 
 Vorbild: Gehörgang (Rohr von ~2,5 cm, schwingt bei ~3 kHz mit, hebt 2 bis 5 kHz um ~10 dB an), Mittelohr
