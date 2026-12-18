@@ -3,7 +3,8 @@ import inspect
 
 import numpy as np
 
-from true_hearing.leitungen import ANNAHME, LEITUNGEN, TEILE
+from true_hearing.leitungen import (ANNAHME, LEITUNGEN, TAKTE_MS, TEILE, WERTARTEN, finde, ist_steckplatz,
+                                     steckplatz_wert)
 from true_hearing.ohr.innenohr import Innenohr, _pegel_amplitude
 from true_hearing.ohr.mittelohr import Mittelohr
 from true_hearing.ohr.hoernerv_fasern import HOECHSTRATE, Hoerfasern
@@ -13,8 +14,9 @@ from true_hearing.hirnstamm.huegel import BAENDER_HZ, Huegel
 from true_hearing.thalamus_kerne import Thalamus
 from true_hearing.signal import RATE
 
-KLASSEN = {"mittelohr": Mittelohr, "innenohr": Innenohr, "hoernerv": Hoerfasern, "schneckenkern": Schneckenkernzellen,
-           "olive": Olive, "schleifenbahn": Schleifenbahn, "huegel": Huegel, "thalamus": Thalamus}
+KLASSEN = {"Mittelohr": Mittelohr, "Innenohr": Innenohr, "Hoerfasern": Hoerfasern,
+           "Schneckenkernzellen": Schneckenkernzellen, "Olive": Olive, "Schleifenbahn": Schleifenbahn,
+           "Huegel": Huegel, "Thalamus": Thalamus}
 
 
 def _stueckweise(teil, y, groessen):
@@ -28,26 +30,68 @@ def _stueckweise(teil, y, groessen):
     return np.concatenate(aus, axis=-1)
 
 
-# --- Leitungen ---------------------------------------------------------------------------------------------------
-def test_leitungen_verbinden_nur_bekannte_teile():
+# --- Leitungen (gemeinsames Format aller Gehirnteile) -------------------------------------------------------------
+def test_leitungen_im_gemeinsamen_format():
+    namen = [l.name for l in LEITUNGEN]
+    assert len(namen) == len(set(namen)), "jede Leitung von>ziel nur einmal"
     for l in LEITUNGEN:
         assert l.von in TEILE and l.nach in TEILE, l.name
-        if TEILE[l.nach] == "steckplatz" or TEILE[l.von] == "steckplatz":
-            assert l.bis_dahin or not l.rueck, f"{l.name}: Rückmeldung von einem Steckplatz braucht 'bis_dahin'"
+        assert l.takt in TAKTE_MS, l.name
+        assert l.felder, l.name
+        for f in l.felder:
+            assert f.wertart in WERTARTEN, (l.name, f.name)
+            assert f.kanaele >= 1
+            if f.wertart == "physikalisch":
+                assert f.bereich, f"{l.name}.{f.name}: eigene Einheit braucht einen Bereich"
+        if l.verzug_im_teil:
+            assert l.verzug_ms > 0 and l.verzug_im_teil in KLASSEN, l.name
+
+
+def _parameter(klasse):
+    params = dict(inspect.signature(klasse.__call__).parameters)
+    for name, f in inspect.getmembers(klasse, inspect.isfunction):     # auch eigene Ausgänge wie moc_staerke()
+        params[name] = f
+        params.update(inspect.signature(f).parameters)
+    return params
 
 
 def test_gebaute_teile_nehmen_ihre_leitungen_an():
-    for teil, klasse in KLASSEN.items():
-        assert TEILE[teil] == "gebaut"
-        params = dict(inspect.signature(klasse.__call__).parameters)
-        for name, f in inspect.getmembers(klasse, inspect.isfunction):     # auch eigene Ausgänge wie moc_staerke()
-            params[name] = f
-            params.update(inspect.signature(f).parameters)
+    for code, klasse in KLASSEN.items():
+        assert any(t == ("gebaut", code) for t in TEILE.values()), code
+        params = _parameter(klasse)
         for l in LEITUNGEN:
-            if l.nach == teil or l.von == teil:
-                p = ANNAHME[teil].get(l.name)
-                assert p, f"{teil} hat keine Annahme für {l.name}"
-                assert p == "Rückgabe" or p in params, f"{teil}.__call__ fehlt Parameter {p}"
+            if l.intern:
+                continue
+            for ende in (l.von, l.nach):
+                if TEILE[ende][1] != code:
+                    continue
+                for f in l.felder:
+                    p = ANNAHME[code].get(f"{l.name}.{f.name}")
+                    assert p, f"{code} hat keine Annahme für {l.name}.{f.name}"
+                    assert p == "Rückgabe" or p in params, f"{code} fehlt Parameter {p}"
+
+
+def test_steckplaetze_liefern_ruhewert_und_empfaenger_laeuft_damit():
+    leer = [l for l in LEITUNGEN if ist_steckplatz(l)]
+    assert {"links>thal", "aufm>rtn", "hs_retik>rtn", "hs_trigsens>hs_dcn", "colli>hs_olivoc"} <= {l.name for l in leer}
+    for l in leer:
+        code = TEILE[l.nach][1]
+        if code is None:
+            continue
+        params = _parameter(KLASSEN[code])
+        for f in l.felder:
+            w = steckplatz_wert(l, f.name, takte=3)
+            assert w["leer"] and np.all(w["wert"] == (1.0 if f.wertart == "stellend" else 0.0))
+            p = params[ANNAHME[code][f"{l.name}.{f.name}"]]
+            assert p.default is None or p.default == f.ruhewert, f"{l.name}.{f.name}: Vorgabe {p.default}"
+    # Thalamus und Hügel laufen mit ausdrücklich leeren Rückmeldungen genauso wie ohne
+    rv = steckplatz_wert(finde("links>thal"), "rinde_verstaerkung")["wert"][:, 0]
+    profil = np.random.default_rng(1).random((64, 50)).astype(np.float32)
+    t = Thalamus()
+    ohne = t(profil)["an_rinde"]
+    t.neu()
+    mit = t(profil, rinde_verstaerkung=rv, aufmerksamkeit=1.0, wach=1.0)["an_rinde"]
+    assert np.allclose(ohne, mit)
 
 
 # --- Mittelohr ---------------------------------------------------------------------------------------------------
