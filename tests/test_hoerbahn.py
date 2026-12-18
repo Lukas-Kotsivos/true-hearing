@@ -8,9 +8,11 @@ from true_hearing.ohr.innenohr import Innenohr, _pegel_amplitude
 from true_hearing.ohr.mittelohr import Mittelohr
 from true_hearing.ohr.hoernerv_fasern import HOECHSTRATE, Hoerfasern
 from true_hearing.hirnstamm.schneckenkern_zellen import Schneckenkernzellen
+from true_hearing.hirnstamm.olive_zellen import Olive, Schleifenbahn
 from true_hearing.signal import RATE
 
-KLASSEN = {"mittelohr": Mittelohr, "innenohr": Innenohr, "hoernerv": Hoerfasern, "schneckenkern": Schneckenkernzellen}
+KLASSEN = {"mittelohr": Mittelohr, "innenohr": Innenohr, "hoernerv": Hoerfasern, "schneckenkern": Schneckenkernzellen,
+           "olive": Olive, "schleifenbahn": Schleifenbahn}
 
 
 def _stueckweise(teil, y, groessen):
@@ -35,7 +37,10 @@ def test_leitungen_verbinden_nur_bekannte_teile():
 def test_gebaute_teile_nehmen_ihre_leitungen_an():
     for teil, klasse in KLASSEN.items():
         assert TEILE[teil] == "gebaut"
-        params = inspect.signature(klasse.__call__).parameters
+        params = dict(inspect.signature(klasse.__call__).parameters)
+        for name, f in inspect.getmembers(klasse, inspect.isfunction):     # auch eigene Ausgänge wie moc_staerke()
+            params[name] = f
+            params.update(inspect.signature(f).parameters)
         for l in LEITUNGEN:
             if l.nach == teil or l.von == teil:
                 p = ANNAHME[teil].get(l.name)
@@ -269,3 +274,78 @@ def test_schneckenkern_stueckweise_gleich():
         st = np.concatenate([t[s] for t in teile], 1)
         assert st.shape == ganz[s].shape, s
         assert np.abs(ganz[s] - st).max() < 1e-4 * max(np.abs(ganz[s]).max(), 1e-6), s
+
+
+# --- Olive und Schleifenbahn -------------------------------------------------------------------------------------
+def _busch(y):
+    io = Innenohr()
+    hf = Hoerfasern(io)
+    return Schneckenkernzellen()(hf(io(np.asarray(y, np.float32), moc=0)))["busch"]
+
+
+def _rauschen(n, spl=60, seed=0):
+    x = np.random.default_rng(seed).standard_normal(n + 40)
+    return np.convolve(x, np.ones(4) / 4, "same") * _pegel_amplitude(spl)
+
+
+def test_olive_misst_den_zeitunterschied_beider_ohren():
+    n = int(0.4 * RATE)
+    x = _rauschen(n)
+    for verz in (0, 5, -8):                                   # 0 ms, +0,31 ms, -0,5 ms
+        links, rechts = x[20:20 + n], x[20 - verz:20 - verz + n]
+        o = Olive(_IO.mitten)(_busch(links), _busch(rechts))
+        assert abs(np.median(o["itd_s"][3200:]) - verz / RATE) < 0.7 / RATE * 1.01
+
+
+def test_olive_vergleicht_die_lautstaerke_beider_ohren():
+    n = int(0.4 * RATE)
+    x = _rauschen(n)[:n]
+    werte = []
+    for unterschied in (0, 10, 20):
+        o = Olive(_IO.mitten)(_busch(x), _busch(x * 10 ** (-unterschied / 20)))
+        werte.append(float(np.median(o["ild"][3200:])))
+    assert abs(werte[0]) < 0.05 and 0.3 < werte[1] < werte[2]
+    o = Olive(_IO.mitten)(_busch(x * 0.3), _busch(x))
+    assert np.median(o["ild"][3200:]) < -0.3                  # rechts lauter = negativ
+
+
+def test_olive_mit_einem_mikrofon_ehrlich_leer_und_rueckmeldung_folgt_aufmerksamkeit():
+    o = Olive(_IO.mitten)
+    assert o(_busch(_rauschen(1600)[:1600]))["itd_s"] is None
+    assert o.moc_staerke(0) == 0 and o.moc_staerke(2) == 2 and o.moc_staerke(5) == 2
+
+
+def test_schleifenbahn_hemmt_echos_aber_nicht_neue_laute():
+    for verz_ms, echo_bleibt in ((5, False), (40, True)):
+        y = np.zeros(int(0.3 * RATE))
+        y[1600:1608] = _pegel_amplitude(80)
+        y[1600 + verz_ms * 16:1608 + verz_ms * 16] += _pegel_amplitude(77)
+        _, z = _kern(y)
+        e = Schleifenbahn()(z["oktopus"])["einsatz"].mean(0)
+        erst, echo = e[100:104].max(), e[100 + verz_ms:104 + verz_ms].max()
+        assert erst > 0.3
+        assert (echo > 0.5 * erst) == echo_bleibt
+
+
+def test_olive_und_schleifenbahn_stueckweise_gleich():
+    n = RATE // 4
+    x = _rauschen(n)
+    bl, br = _busch(x[20:20 + n]), _busch(x[15:15 + n])
+    ol = Olive(_IO.mitten)
+    ganz = ol(bl, br)
+    ol.neu()
+    teile, i = [], 0
+    for k in [1, 15, 17, 160, 333, 1600, 7, RATE]:
+        if i >= n:
+            break
+        teile.append(ol(bl[:, i:i + k], br[:, i:i + k]))
+        i += k
+    for s, grenze in (("itd_karte", 1e-4 * np.abs(ganz["itd_karte"]).max()), ("ild", 2e-3)):   # ild: Rundung im Log
+        st = np.concatenate([t[s] for t in teile], -1)
+        assert np.abs(ganz[s] - st).max() < grenze, s
+    okt = np.random.default_rng(1).random((64, 200)).astype(np.float32) * (np.random.default_rng(2).random((64, 200)) > 0.9)
+    sb = Schleifenbahn()
+    g = sb(okt)["einsatz"]
+    sb.neu()
+    st = np.concatenate([sb(okt[:, a:b])["einsatz"] for a, b in ((0, 1), (1, 50), (50, 51), (51, 200))], 1)
+    assert np.abs(g - st).max() < 1e-6

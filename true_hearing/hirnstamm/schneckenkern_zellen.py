@@ -72,7 +72,7 @@ class Schneckenkernzellen:
         (kanaele,) 0..1 (Steckplatz, bis dahin keins). -> Wörterbuch der Zellarten:
         busch (kanaele, proben, Spitzen/s, 16 kHz), stern / d_stern / oktopus / spindel (kanaele, ms, 0..1, 1 kHz)."""
         # Buschzellen: Gleichzeitigkeit mehrerer Fasern schärft den Takt
-        x = 0.5 * (fasern["hoch"] + fasern["mittel"])
+        x = (fasern["hoch"] + fasern["mittel"] + fasern["niedrig"]) / 3      # Endkolben von allen Fasersorten
         m = np.maximum(self._m1(x), 1e-6)
         t2 = (x / m) ** 2
         busch = (m * t2 / np.maximum(self._m2(t2), 1e-6)).astype(np.float32)

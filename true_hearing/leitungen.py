@@ -28,8 +28,8 @@ TEILE = {
     "hoernerv": "gebaut",           # true_hearing/ohr/hoernerv_fasern.py (Stufe 2)
     "schneckenkern": "gebaut",      # true_hearing/hirnstamm/schneckenkern_zellen.py (Stufe 3)
     "eigenbewegung": "steckplatz",  # Kopf-, Kiefer-, Stimmbewegung (Körper/Sprechen), Gesamtplan aller Gehirnteile
-    "olive": "steckplatz",          # Stufe 4
-    "schleifenbahn": "steckplatz",  # Stufe 4
+    "olive": "gebaut",              # true_hearing/hirnstamm/olive_zellen.py (Stufe 4)
+    "schleifenbahn": "gebaut",      # true_hearing/hirnstamm/olive_zellen.py (Stufe 4)
     "huegel": "steckplatz",         # Stufe 5 (unterer Hügel)
     "thalamus": "steckplatz",       # Stufe 5
     "hoerrinde": "steckplatz",      # Stufe 6
@@ -50,18 +50,22 @@ LEITUNGEN = [
             "Oktopuszellen: Einsatz eines Lautes über viele Tonhöhen, auf ~1 ms genau"),
     Leitung("schneckenkern.stern", "schneckenkern", "huegel", 1000, "64 Orte, 0..1",
             "T-Sternzellen: Klangprofil je Tonhöhe, gleich von leise bis laut und robust im Lärm"),
-    Leitung("schneckenkern.stern_schleife", "schneckenkern", "schleifenbahn", 1000, "64 Orte, 0..1",
-            "T-Sternzellen auch an die Schleifenbahn"),
     Leitung("schneckenkern.spindel", "schneckenkern", "huegel", 1000, "64 Orte, 0..1",
             "Spindelzellen: Kerben und Kanten im Spektrum, eigene Geräusche abgezogen"),
     Leitung("eigenbewegung.geraeusch", "eigenbewegung", "schneckenkern", 100, "64 Orte, 0..1",
             "Erwartetes eigenes Geräusch (Kauen, Kopf, eigene Stimme) je Tonhöhe", rueck=True,
             bis_dahin="keins (nichts abgezogen)"),
+    Leitung("olive.richtung", "olive", "huegel", 16000, "Zeitunterschied s (-0,0007..0,0007), Pegelvergleich -1..1",
+            "Richtung: Zeitunterschied beider Ohren (tiefe Töne) und Pegelvergleich (hohe Töne); leer bei 1 Mikrofon"),
+    Leitung("schleifenbahn.einsatz", "schleifenbahn", "huegel", 1000, "64 Orte, 0..1",
+            "Erste Einsätze, Echos 2 bis 20 ms danach gehemmt"),
+    Leitung("schleifenbahn.hemmung", "schleifenbahn", "huegel", 1000, "64 Orte, >= 0",
+            "Hemmung nach jedem Einsatz an den unteren Hügel (Präzedenzeffekt)"),
     Leitung("olive.moc_staerke", "olive", "innenohr", 1000, "0..2",
             "Rückmeldung an die äußeren Haarzellen: wie stark die Verstärkung im Dauerlärm zurückgenommen wird",
-            rueck=True, bis_dahin="Innenohr rechnet die Lärm-Rückmeldung selbst mit Stärke 1"),
+            rueck=True, bis_dahin="Aufmerksamkeit fehlt noch: Stärke 1"),
     Leitung("hirnstamm.reflex_staerke", "olive", "mittelohr", 1000, "0..1",
-            "Steuerung des Steigbügelreflexes aus dem Hirnstamm", rueck=True, bis_dahin="fest 1"),
+            "Steuerung des Steigbügelreflexes aus dem Hirnstamm", rueck=True),
     Leitung("aufmerksamkeit.hoeren", "aufmerksamkeit", "olive", 10, "0..2",
             "Wie sehr gerade zugehört wird (0 abgeschirmt, 1 normal, 2 volle Zuwendung im Lärm)", rueck=True,
             bis_dahin="fest 1"),
@@ -71,10 +75,15 @@ LEITUNGEN = [
 ANNAHME = {
     "mittelohr": {"mittelohr.schwingung": "Rückgabe", "mikrofon.ton": "y", "hirnstamm.reflex_staerke": "reflex_oben"},
     "innenohr": {"mittelohr.schwingung": "y", "olive.moc_staerke": "moc", "innenohr.haarzellen": "Rückgabe"},
+    "olive": {"schneckenkern.busch": "busch_links", "olive.richtung": "Rückgabe",
+              "olive.moc_staerke": "moc_staerke", "hirnstamm.reflex_staerke": "reflex_staerke",
+              "aufmerksamkeit.hoeren": "aufmerksamkeit"},
+    "schleifenbahn": {"schneckenkern.oktopus": "oktopus", "schleifenbahn.einsatz": "Rückgabe",
+                      "schleifenbahn.hemmung": "Rückgabe"},
     "hoernerv": {"innenohr.haarzellen": "haarzellen", "hoernerv.fasern": "Rückgabe"},
     "schneckenkern": {"hoernerv.fasern": "fasern", "eigenbewegung.geraeusch": "eigenbewegung",
                       "schneckenkern.busch": "Rückgabe", "schneckenkern.oktopus": "Rückgabe",
-                      "schneckenkern.stern": "Rückgabe", "schneckenkern.stern_schleife": "Rückgabe",
+                      "schneckenkern.stern": "Rückgabe",
                       "schneckenkern.spindel": "Rückgabe"},
 }
 
