@@ -147,8 +147,8 @@ class Stimmen:
 
     def wahrscheinlichkeiten(self, v, vorwissen=None):
         """Mit welcher Wahrscheinlichkeit ist es welche Person? -> {name: p}, Summe 1, absteigend.
-        Klang (Ähnlichkeit) und Vorwissen (wer war gerade da, mit wem redet sie) werden verrechnet wie im Gehirn:
-        Erwartung mal Sinneseindruck (Bayes). "unbekannt" steht für eine Stimme, die sie noch nicht kennt.
+        Klang (Ähnlichkeit) und Vorwissen (wer war gerade da, mit wem redet Anima) werden verrechnet wie im Gehirn:
+        Erwartung mal Sinneseindruck (Bayes). "unbekannt" steht für eine Stimme, die noch nicht bekannt ist.
         Steilheit: 0,15 Ähnlichkeit Unterschied = Faktor 40."""
         if v is None:
             return {}

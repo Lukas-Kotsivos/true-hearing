@@ -92,7 +92,7 @@ class TestStromFortlaufend(unittest.TestCase):
         y = y + np.random.default_rng(2).standard_normal(len(y)).astype(np.float32) * 0.001
         for i in range(0, len(y), 320):
             if i == int(0.3 * R) // 320 * 320 and eigen_text:
-                s.selbst_spricht(True, eigen_text)             # sie hat gerade das gesagt, jetzt hallt es nach
+                s.selbst_spricht(True, eigen_text)             # Anima hat gerade das gesagt, jetzt hallt es nach
                 s.selbst_spricht(False)
             s.hinein(y[i:i + 320])
         return m
@@ -209,7 +209,7 @@ class TestUeberlappung(unittest.TestCase):
         y = echo + rausch(len(echo))
         if er_redet:
             er = np.concatenate([silbe(0.2, 220.0) * 30 for _ in range(6)])
-            ab = int(max(1.5, verz + 1.0) * R)                  # er redet, wenn ihr Echo schon läuft
+            ab = int(max(1.5, verz + 1.0) * R)                  # er redet, wenn Animas Echo schon läuft
             y[ab:ab + len(er)] += er[: len(y) - ab]
         for i in range(0, len(y), 320):
             s.hinein(y[i:i + 320])
@@ -267,7 +267,7 @@ class TestUeberlappung(unittest.TestCase):
         self.assertNotIn("dazwischen", self._zwei_aeusserungen(1.6, 0.2))
         arten = self._zwei_aeusserungen(0.3, 0.3, falsch_gemerkt=200)
         self.assertNotIn("dazwischen", arten)
-        self.assertNotIn("rueckmeldung", arten)                 # alter Stand: ihr eigenes Echo als "mhm" gezählt
+        self.assertNotIn("rueckmeldung", arten)                 # alter Stand: Animas eigenes Echo als "mhm" gezählt
 
     def test_lautes_dazwischen_auch_vor_der_bestaetigung(self):
         er = np.concatenate([silbe(0.2, 220.0) * 30 for _ in range(6)])
@@ -386,7 +386,7 @@ class TestEigeneStimmeDurchEfferenz(unittest.TestCase):
         s.selbst = True
         v = rng.standard_normal(16); v /= np.linalg.norm(v)            # kurzes "Hmmm": unsicherer Abdruck
         self.assertEqual(s._efferenz_erklaert(0, v, {"unbekannt": 1.0}, st), ("anima", 0.0))
-        # auch wenn ihr Echo wie Lukas klingt: solange niemand über ihr Echo hinaus dazwischenredet, ist es sie
+        # auch wenn Animas Echo wie Lukas klingt: solange niemand über dieses Echo hinaus dazwischenredet, ist es Anima
         self.assertEqual(s._efferenz_erklaert(1, lukas, {"lukas": 0.99}, st)[0], "anima")
         s.dazwischen_gemeldet = True
         self.assertIsNone(s._efferenz_erklaert(2, v, {"unbekannt": 1.0}, st))

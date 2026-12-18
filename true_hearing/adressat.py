@@ -4,7 +4,7 @@ Im Gehirn:
 - Eigene Stimme: Beim Sprechen schickt die Sprechplanung eine Kopie des geplanten Lauts an die Hörrinde
   ("Efferenzkopie"). Passt das Gehörte zur Vorhersage, wird es gedämpft und als "ich" markiert (N1-Dämpfung,
   Whitford 2017). Innere Sprache läuft nie über das Ohr. Hier schickt die Sprechseite den Text, den Anima
-  gerade sagt, und ihren Stimmabdruck: beides ist die Vorhersage.
+  gerade sagt, und den eigenen Stimmabdruck: beides ist die Vorhersage.
 - Angesprochen sein: Menschen entscheiden das aus mehreren Hinweisen zugleich: der eigene Name (er zieht die
   Aufmerksamkeit auch aus fremden Gesprächen, Cocktailparty-Effekt), Blick, wer zuletzt mit wem sprach,
   ob man gerade etwas gefragt hat, wie viele im Raum sind (Jovanovic 2006: 77 % ohne Blick, 83 % mit;
@@ -12,7 +12,7 @@ Im Gehirn:
   einen festen Platz, wiegt aber 0, solange keine Kamera ihn liefert.
 
 wert >= 0.7: an mich. 0.4 bis 0.7: unklar (kurz hinsehen, "hm?" oder nachfragen). Unter 0.4: nicht an mich
-(zuhören, nicht antworten). Ob der Inhalt zu ihr passt, entscheidet die Denkseite (Testbench), nicht das Ohr.
+(zuhören, nicht antworten). Ob der Inhalt zu Anima passt, entscheidet die Denkseite (Testbench), nicht das Ohr.
 """
 import re
 
@@ -50,7 +50,7 @@ def woerter(text):
 
 
 def eigenanteil(gehoert, eigen):
-    """Wie viel des Gehörten steht im Text, den sie selbst gerade sagt (0..1)?"""
+    """Wie viel des Gehörten steht im Text, den Anima selbst gerade sagt (0..1)?"""
     g, e = woerter(gehoert), set(woerter(eigen))
     if not g or not e:
         return 0.0
@@ -60,11 +60,11 @@ def eigenanteil(gehoert, eigen):
 def bewerten(text, sprecher=None, personen=1, partner=None, frage_vor_s=None, blick=None,
              namen=(), selbst=SELBST, gewoehnung=0.0, naeher_db=None):
     """-> {"wert", "stufe", "gruende"}.
-    sprecher: wer spricht (Stimmabdruck), personen: wie viele Stimmen in der letzten Minute (ohne sie),
-    partner: mit wem sie zuletzt sprach, frage_vor_s: vor wie vielen Sekunden sie selbst etwas gefragt hat,
-    blick: True/False/None (sieht sie an / sieht weg / unbekannt), namen: andere bekannte Namen,
+    sprecher: wer spricht (Stimmabdruck), personen: wie viele Stimmen in der letzten Minute (ohne Anima),
+    partner: mit wem Anima zuletzt sprach, frage_vor_s: vor wie vielen Sekunden Anima selbst etwas gefragt hat,
+    blick: True/False/None (sieht Anima an / sieht weg / unbekannt), namen: andere bekannte Namen,
     gewoehnung: gelernt aus Hinweisen ("ich rede mit dir"), naeher_db: so viel lauter als sonst bei dieser Stimme
-    (näher am Mikrofon oder zu ihr gedreht)."""
+    (näher am Mikrofon oder zu Anima gedreht)."""
     art, _ = hinweis(text)
     if art == "ich":
         return {"wert": 1.0, "stufe": "an_mich", "gruende": ["sagt ausdrücklich, dass ich gemeint bin"], "hinweis": "ich"}
@@ -75,7 +75,7 @@ def bewerten(text, sprecher=None, personen=1, partner=None, frage_vor_s=None, bl
                 "hinweis": "andere"}
     w = woerter(text)
     gruende = []
-    wert = 0.8 if personen <= 1 else 0.3                       # allein mit ihr: fast alles ist an sie
+    wert = 0.8 if personen <= 1 else 0.3                       # allein mit Anima: fast alles ist an Anima gerichtet
     gruende.append("allein mit mir" if personen <= 1 else f"{personen} Stimmen im Raum")
     if selbst in w:
         wert += 0.45 if w.index(selbst) <= 1 or w[-1] == selbst else 0.3

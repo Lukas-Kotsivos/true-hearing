@@ -10,15 +10,15 @@
   POST /live/<id>/das_war?name=x  letzten Redebeitrag dieser Person zuordnen (Stimme dazulernen)
   POST /live/<id>/berichtigt   {"gehoert": .., "richtig": .., "name": optional}: Person hat falsch Verstandenes
                                verbessert; die Anpassung an ihre Stimme lernt die Wörter sofort
-  POST /live/<id>/spricht      {"an": true|false, "text": "was sie sagt"}: Anima spricht gerade (Meldungen
-                               "dazwischen", "rueckmeldung"; mit text erkennt das Ohr ihr eigenes Echo: "eigen")
+  POST /live/<id>/spricht      {"an": true|false, "text": "was Anima sagt"}: Anima spricht gerade (Meldungen
+                               "dazwischen", "rueckmeldung"; mit text erkennt das Ohr Animas eigenes Echo: "eigen")
   POST /live/<id>/eigenton?ab_s=0  abgespielter eigener Ton (pcm16, 16 kHz, mono), ab_s = Abspielbeginn ab jetzt:
-                               Bezug, um ihr Echo im Mikrofon nicht als Dazwischenreden zu zählen
+                               Bezug, um Animas Echo im Mikrofon nicht als Dazwischenreden zu zählen
   POST /live/<id>/formen?...   dasselbe als Glied der Kette: Anschluss ans vorige Stück hält das Ohr selbst,
-                               das Ergebnis ist zugleich ihre Efferenzkopie (eigenton, ab_s wie dort)
+                               das Ergebnis ist zugleich Animas Efferenzkopie (eigenton, ab_s wie dort)
   POST /formen?text=..&fokus=..&lage_von=..&spann_von=..&lage_bis=..&spann_bis=..&f0_an=..&db_an=..&staerke=..
                                Kleinhirn-Stufe fürs Sprechen: Stück (pcm16) nachformen, Endzustand in X-Ende-F0/X-Ende-DB
-  POST /live/<id>/blick        {"auf_mich": true|false|null}: Kamera, sieht die Person sie an (später)
+  POST /live/<id>/blick        {"auf_mich": true|false|null}: Kamera, sieht die Person Anima an (später)
   POST /live/<id>/ende         Schluss: restliche Meldungen + Auswertung beider Hälften der ganzen Aufnahme
 Start: python3 -m true_hearing.dienst   (Port über TRUE_HEARING_PORT)"""
 import json, os, re, subprocess, threading, time, uuid
@@ -130,7 +130,7 @@ class NachbauBegleiter:
 
 
 def _lernstoff_speichern(ton, text):
-    """Gehörte Sätze anderer (nicht ihre eigene Stimme) mit genau geprüftem Wortlaut, nur auf diesem Rechner, für das
+    """Gehörte Sätze anderer (nicht Animas eigene Stimme) mit genau geprüftem Wortlaut, nur auf diesem Rechner, für das
     nächtliche Lernen der Hörrinde. Höchstens TRUE_HEARING_LERNSTOFF_GB (Standard 3 GB)."""
     if os.environ.get("TRUE_HEARING_LERNSTOFF", "an") == "aus" or len(ton) < 16000 or len(text.split()) < 2:
         return
@@ -255,7 +255,7 @@ class Anfrage(BaseHTTPRequestHandler):
         """Kleinhirn-Stufe: vertontes Stück (pcm16 16 kHz) nachformen -> pcm16, Endzustand in Kopfzeilen.
         Mit Sitzung e (POST /live/<id>/formen) ist sie ein Glied der Kette wie beim Menschen: den Zustand des vorigen
         Stücks (Lage, Lautstärke, Tonhöhe am Ende) hält das Ohr selbst, und das geformte Stück ist zugleich die
-        Efferenzkopie fürs Ohr (wie /eigenton), damit ihr Echo nicht als Dazwischenreden zählt."""
+        Efferenzkopie fürs Ohr (wie /eigenton), damit Animas Echo nicht als Dazwischenreden zählt."""
         from . import kleinhirn
         zahl = lambda k, d=None: float(q[k][0]) if k in q and q[k][0] not in ("", "null", "None") else d
         n = int(self.headers.get("Content-Length", 0))
@@ -268,7 +268,7 @@ class Anfrage(BaseHTTPRequestHandler):
             an = json.loads(q["plan"][0])      # Sprechplan aus der Kopfzeile X-Plan des vorigen Stücks
         if e is not None and an is None:
             kh = e.get("kh")
-            # gleicher Redebeitrag von ihr: an das vorige Stück anschließen; nach einer Pause neu ansetzen
+            # gleicher Redebeitrag von Anima: an das vorige Stück anschließen; nach einer Pause neu ansetzen
             if kh and time.monotonic() - kh["zeit"] < float(q.get("neu_nach_s", ["2.5"])[0]) + kh["dauer"]:
                 an = kh["zustand"]
         if len(ton) > 16000 * 0.5:

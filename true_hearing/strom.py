@@ -24,7 +24,7 @@ Benutzung:
 Meldungen (dict mit "art"): wort, teil, phrase, phrase_ergaenzt, nachgeprueft, ende_erwartet, ende, ende_ergaenzt
 (ein spätes Wort nach dem Ende), weiter (doch nicht zu Ende), sinn_klar (ab hier kann die Antwort geplant werden),
 bereit (Ton sagt Ende: Antwort bereitlegen), gefuehl {valenz, erregung, bestimmtheit} je 0 bis 1 kurz nach "ende" (Tonfall, siehe gefuehlston.py),
-eigen (das Gehörte war ihr eigenes Echo: passt zum Text, den sie gerade sagt, oder zu ihrem Stimmabdruck; kein "ende"),
+eigen (das Gehörte war Animas eigenes Echo: passt zum Text, den Anima gerade sagt, oder zum eigenen Stimmabdruck; kein "ende"),
 "ende" trägt "quelle": "aussen" und "angesprochen" {wert, stufe an_mich|unklar|nicht_an_mich, gruende} (adressat.py),
 sprecher (wer die Phrase gesprochen hat, Stimmabdruck, mit "sicher"; "ende" trägt "sprecher"/"sprecher_sicher",
 rechnet der Abdruck noch, "sprecher_folgt" und danach "sprecher" mit "nachtrag": True).
@@ -94,7 +94,7 @@ class HoerStrom:
         self.stimmen = stimmen                      # (stimmen.Abdruck, stimmen.Stimmen) oder None
         self.gefuehl = gefuehl                      # callable(ton, rate) -> {"valenz", "erregung", "bestimmtheit"}
         self.anpassung_ordner = anpassung_ordner
-        self.gewoehnung = self._gewoehnung_laden()  # name -> wie oft diese Person mit ihr redet (gelernt aus Hinweisen)
+        self.gewoehnung = self._gewoehnung_laden()  # name -> wie oft diese Person mit Anima redet (gelernt aus Hinweisen)
         self.pegel_je = {}                          # name -> Lautstärke ihrer letzten Phrasen (über dem Grundrauschen)
         self._anpassungen = {}
         self.melden = melden or (lambda m: None)
@@ -147,14 +147,14 @@ class HoerStrom:
         self.letztes_ende_roh = ""
         self.sprecher = None                        # wer zuletzt sicher erkannt gesprochen hat (Stimmabdruck)
         self.eigen_text = ""                        # was Anima gerade sagt (Efferenzkopie der Sprechseite)
-        self.eigen_bis = -1.0                       # bis wann Gehörtes noch ihr Nachhall sein kann
-        self.frage_zeit = None                      # wann sie zuletzt mit einer Frage aufgehört hat
+        self.eigen_bis = -1.0                       # bis wann Gehörtes noch Animas Nachhall sein kann
+        self.frage_zeit = None                      # wann Anima zuletzt mit einer Frage aufgehört hat
         self.blick = None                           # (auf_mich, zeit) von der Kamera, sobald es eine gibt
         self.stimmen_zeit = {}                      # name -> zuletzt gehört (zählt Menschen im Raum)
-        self.partner = None                         # mit wem sie zuletzt gesprochen hat
+        self.partner = None                         # mit wem Anima zuletzt gesprochen hat
         self.beitrag_beginn = None                  # wann der laufende Redebeitrag anfing
         self.beitrag_pegel = {}                     # beitrag -> Lautstärken seiner Phrasen
-        self.eigen_beitraege = set()                # Redebeiträge, die ihr eigenes Echo waren
+        self.eigen_beitraege = set()                # Redebeiträge, die Animas eigenes Echo waren
         self.neu_im_beitrag = {}                    # beitrag -> Stimmen, die dort zum ersten Mal auftauchten
         self.letzte_enden = []                      # [(zeit, sprecher, text, stufe)] der letzten Redebeiträge
         self.beitrag_zahl = 0                       # laufende Nummer des Redebeitrags (steigt mit jedem "ende")
@@ -178,7 +178,7 @@ class HoerStrom:
         self.echo_sicher = False                            # Verzögerung in DIESER Äußerung bestätigt?
         self.ueber_rausch = 0.0                             # laut, aber rauschhaft (Husten) im laufenden Stück
         self.ende_geprueft = False                          # Wortlaut des letzten Endes genau nachgeprüft
-        self.ende_eigen = False                             # letzter Redebeitrag war ihr eigenes Echo
+        self.ende_eigen = False                             # letzter Redebeitrag war Animas eigenes Echo
         self.wechsel = Wechsel(self.melden, lambda: self._grenzton(self.phrase), self._wortlage)
 
     # ---------- Eingang ----------
@@ -380,12 +380,12 @@ class HoerStrom:
         self.selbst = bool(an)
 
     def blick_setzen(self, auf_mich):
-        """Kamera (später): sieht die Person sie gerade an? None = unbekannt."""
+        """Kamera (später): sieht die Person Anima gerade an? None = unbekannt."""
         self.blick = None if auf_mich is None else (bool(auf_mich), self.zeit_s)
 
     def eigenton(self, ton, ab_s=0.0):
-        """Efferenzkopie als Klang: der Ton, den sie gerade abspielt (16 kHz). Das Ohr sagt daraus voraus, wie laut
-        ihr eigenes Echo im Mikrofon gleich ankommt, und zählt fürs Dazwischenreden nur, was darüber hinausgeht
+        """Efferenzkopie als Klang: der Ton, den Anima gerade abspielt (16 kHz). Das Ohr sagt daraus voraus, wie laut
+        das eigene Echo im Mikrofon gleich ankommt, und zählt fürs Dazwischenreden nur, was darüber hinausgeht
         (wie die Hörrinde, die beim Sprechen die erwartete eigene Stimme dämpft). ab_s: Abspielbeginn ab jetzt."""
         ton = np.asarray(ton, np.float32)
         n = len(ton) // RAHMEN
@@ -395,7 +395,7 @@ class HoerStrom:
         betont = np.diff(fr, axis=1, prepend=fr[:, :1])
         dbs = 10 * np.log10(np.mean(betont ** 2, axis=1) + 1e-10)
         schritt = RAHMEN / self.rate
-        # Die gehörte Zeit springt in Mikrofon-Stücken (0,1 bis 0,5 s); die Seite meldet ab_s ab ihrem "jetzt".
+        # Die gehörte Zeit springt in Mikrofon-Stücken (0,1 bis 0,5 s); die Seite meldet ab_s ab dem eigenen "jetzt".
         # Zwischen zwei Stücken mit der Wanduhr weiterzählen, sonst liegen die Pakete um bis zu ein Stück versetzt.
         jetzt = self.zeit_s
         wand = getattr(self, "_wand", None)
@@ -418,10 +418,10 @@ class HoerStrom:
         self.ref_db[start:ende] = np.maximum(self.ref_db[start:ende], dbs)
 
     def _echo_erwartet(self, db):
-        """Wie laut wäre ihr eigenes Echo in diesem Rahmen? Verzögerung (ECHO_VOR früher bis ECHO_MAX später als
+        """Wie laut wäre Animas eigenes Echo in diesem Rahmen? Verzögerung (ECHO_VOR früher bis ECHO_MAX später als
         gemeldet: Abspielpuffer, Netz, auseinanderlaufende Uhren) und Dämpfung lernt es aus dem Vergleich Mikrofon
         gegen abgespielten Ton (Lautstärkeverlauf, Korrelation). Bis das eingemessen ist, zählt nichts, solange
-        sie spricht, als Unterbrechung."""
+        Anima spricht, als Unterbrechung."""
         if self.ref_db is None:
             return None
         schritt = RAHMEN / self.rate
@@ -444,7 +444,7 @@ class HoerStrom:
         if not self.echo_sicher:
             # Verzögerung in dieser Äußerung noch nicht bestätigt (Live 16.12.: gemerkte Verzögerung lag Sekunden
             # daneben, Echo-Rest nach der Echo-Unterdrückung des Browsers ist schwach): wie ein Mensch, der seinem
-            # eigenen Hall nicht traut, zählt erst, was ihr lautestes mögliches Echo deutlich übersteigt
+            # eigenen Hall nicht traut, zählt erst, was das lauteste mögliche eigene Echo deutlich übersteigt
             return float(fenster.max()) + self.echo_g
         lo, hi = max(0, self.echo_d - 5), min(len(fenster) - 1, self.echo_d + 5)   # ±50 ms Spiel
         return float(fenster[lo:hi + 1].max()) + self.echo_g
@@ -479,7 +479,7 @@ class HoerStrom:
         erwartet = self._echo_erwartet(db)
         laut = db > self.boden + 15
         if erwartet is not None:
-            laut = laut and db > erwartet + 10                   # nur, was ihr eigenes Echo deutlich übersteigt (Probe 4: Echo-Reste bis +12 dB bei schlechter Ausrichtung)
+            laut = laut and db > erwartet + 10                   # nur, was Animas eigenes Echo deutlich übersteigt (Probe 4: Echo-Reste bis +12 dB bei schlechter Ausrichtung)
         if laut and not self.rahmen_stimmhaft:                   # laut, aber Rauschen: Husten, Räuspern, Zischlaut
             if self.ueber_seit is not None:
                 self.ueber_rausch += schritt
@@ -671,17 +671,17 @@ class HoerStrom:
                               "sprecher_sicher": bool(wer and wer[2])}, **g))
 
     def _efferenz_erklaert(self, b, v, wahrsch, stimmen):
-        """Spricht sie gerade selbst (oder hallt es nach) und hat niemand dazwischengeredet, ist die Stimme ihre
+        """Spricht Anima gerade selbst (oder hallt es nach) und hat niemand dazwischengeredet, ist die Stimme Animas
         eigene: die Efferenzkopie sagt es, nicht der Klang (wie das Gehirn die eigene Stimme beim Sprechen
         markiert, auch wenn sie im Raum anders klingt). Kurze Füllwörter ("Hmmm", "äh") geben unsichere
         Abdrücke und wurden sonst zu immer neuen "Unbekannten". Nur eine sicher erkannte andere bekannte Person
-        gilt dann trotzdem als sie selbst nicht. -> (SELBST, Ähnlichkeit) oder None."""
+        gilt dann trotzdem nicht als Anima selbst. -> (SELBST, Ähnlichkeit) oder None."""
         from .adressat import SELBST
         beginn = self.beitrag_beginn if self.beitrag_beginn is not None else self.zeit_s
         if v is None or self.dazwischen_gemeldet or not (self.selbst or beginn <= self.eigen_bis):
             return None
-        # Keine Ausnahme für "klingt wie Lukas": ihr Echo im Raum kann seinem Abdruck ähneln (Probe 3, 02:55).
-        # Redet wirklich jemand dazwischen, hebt sich das über ihr erwartetes Echo, und dann gilt
+        # Keine Ausnahme für "klingt wie Lukas": Animas Echo im Raum kann seinem Abdruck ähneln (Probe 3, 02:55).
+        # Redet wirklich jemand dazwischen, hebt sich das über das erwartete Echo, und dann gilt
         # dazwischen_gemeldet (oben): erst dann entscheidet der Klang.
         wert = round(float(stimmen.bekannt[SELBST][0] @ v), 3) if SELBST in stimmen.bekannt else 0.0
         self.eigen_beitraege.add(b)
@@ -713,7 +713,7 @@ class HoerStrom:
             wert = round(float(stimmen.bekannt[name][0] @ v), 3)
             beginn = self.beitrag_beginn if self.beitrag_beginn is not None else self.zeit_s
             ihre_zeit = self.selbst or beginn <= self.eigen_bis
-            if bekannte[0][1] >= 0.85 and wert >= 0.45 and not ihre_zeit:   # nie aus Gehörtem lernen, in dem sie mitklingt
+            if bekannte[0][1] >= 0.85 and wert >= 0.45 and not ihre_zeit:   # nie aus Gehörtem lernen, in dem Anima mitklingt
                 nachgelernt = stimmen.anlernen(name, v)          # Stimme klingt heute anders: dazulernen
         p_name = wahrsch.get(name, 1.0)
         sicher = bool(eigen) or name.startswith("unbekannt_") and stimmen.sicher(name, wert) or \
@@ -738,12 +738,12 @@ class HoerStrom:
         from .adressat import SELBST
         # Eine unbekannte Stimme zählt erst als weitere Person, wenn sie mindestens zweimal und in längeren
         # Stücken (ab 1,5 s) auftaucht: kurze Stücke wie "Hallo" geben unsichere Abdrücke, und eine heisere Stimme
-        # zerfiel im Livetest 16.12. in mehrere "Unbekannte" (dann hieß es "3 Stimmen im Raum" und sie schwieg)
+        # zerfiel im Livetest 16.12. in mehrere "Unbekannte" (dann hieß es "3 Stimmen im Raum" und Anima schwieg)
         zaehlt = not name.startswith("unbekannt_") or (
             len(ton) >= int(1.5 * self.rate) and stimmen.anzahl(name) >= 2)
         if name != SELBST and b not in self.eigen_beitraege and zaehlt:
             if name not in self.stimmen_zeit:
-                self.neu_im_beitrag.setdefault(b, set()).add(name)  # zählt erst sicher, wenn es nicht ihr Echo war
+                self.neu_im_beitrag.setdefault(b, set()).add(name)  # zählt erst sicher, wenn es nicht Animas Echo war
             self.stimmen_zeit[name] = self.zeit_s
         self.sprecher = name
         if not self.anpassung_fest and self.anpassung_ordner and not name.startswith("unbekannt_"):
@@ -898,7 +898,7 @@ class HoerStrom:
         if not self.letzte_phrase_ende or self.ende_gemeldet:
             return
         if self.selbst and not self.dazwischen_gemeldet:
-            return                                               # nur "mhm" während sie spricht: kein neuer Redebeitrag
+            return                                               # nur "mhm" während Anima spricht: kein neuer Redebeitrag
         hinterher = self.ws is not None and \
             self._ws_bis() < self.laut_ende_s + self.ws.verzoegerung_ms / 1000 + 0.2
         if hinterher and self.stille_s < 1.5:
@@ -956,12 +956,12 @@ class HoerStrom:
             n_w = len(adressat.woerter(self.letztes_ende))
             if (wer and wer[0] == adressat.SELBST and wer[2]) or (anteil >= 0.6 and n_w >= 2) or \
                     (anteil == 1.0 and n_w == 1) or (in_ihrer_zeit and n_w == 0):
-                # Efferenzkopie passt: das war sie selbst (Echo-Rest), nicht er
+                # Efferenzkopie passt: das war Anima selbst (Echo-Rest), nicht er
                 self.melden({"art": "eigen", "text": self.letztes_ende, "anteil": round(anteil, 2)})
                 self.ende_eigen = True
                 self.eigen_beitraege = (self.eigen_beitraege | {b}) if len(self.eigen_beitraege) < 50 else {b}
                 for n in self.neu_im_beitrag.pop(b, set()):
-                    self.stimmen_zeit.pop(n, None)               # ihr Echo ist keine weitere Person im Raum
+                    self.stimmen_zeit.pop(n, None)               # Animas Echo ist keine weitere Person im Raum
                 self.phrasen, self.geprueft, self.beitrag_ton = [], set(), []
                 self.beitrag_zahl += 1
                 self.beitrag_beginn = None
