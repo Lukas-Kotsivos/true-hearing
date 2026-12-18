@@ -1,3 +1,4 @@
+import pytest
 """Nachgebaute Hörrinde: Laute, Wettbewerb der Wörter, Vorhersage (ohne gelerntes Netz)."""
 import unittest
 
@@ -64,3 +65,20 @@ class TestNeuesWort(unittest.TestCase):
         self.assertLess(abw2, 0.05)
         r, _ = k.bewerten(["g", "a", "r", "a", "f", "e", "l"], True, abweichung=True)
         self.assertEqual(r[0][0], name)                               # auch leicht anders ausgesprochen
+
+
+def test_netz_stueckweise_gleich_wie_am_stueck():
+    torch = pytest.importorskip("torch")
+    from true_hearing.hoerrinde.merkmale import netz_bauen
+    torch.manual_seed(0)
+    n = netz_bauen().eval()
+    x = torch.randn(1, 103, 128)
+    with torch.no_grad():
+        ganz, _, _ = n(x)
+        z, teile = None, []
+        for a, b in [(0, 1), (1, 4), (4, 9), (9, 10), (10, 37), (37, 38), (38, 80), (80, 103)]:
+            l, _, z = n.strom(x[:, a:b], z)
+            teile.append(l)
+    stueckweise = torch.cat(teile, 1)
+    assert ganz.shape[1] == 52 and stueckweise.shape == ganz.shape
+    assert float((ganz - stueckweise).abs().max()) < 1e-5

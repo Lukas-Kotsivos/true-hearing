@@ -184,7 +184,7 @@ def lernen(ordner, modell, minuten=60.0, pruef_anteil=0.05, faeden=None, pruef_n
             x = torch.from_numpy(stapel_voll([xs[i] for i in st]))
             x = x.to(dev)
             x = x * (1 + 0.1 * torch.randn(len(st), 1, 1, device=dev)) + 0.05 * torch.randn_like(x)   # leichte Unterschiede
-            tl = torch.tensor([len(xs[i]) for i in st])
+            tl = torch.tensor([(len(xs[i]) + 1) // 2 for i in st])   # Laute im halben Takt
             y = torch.cat([torch.from_numpy(ys[i].astype(np.int64)) for i in st])
             yl = torch.tensor([len(ys[i]) for i in st])
             laut, mk, _ = netz(x)

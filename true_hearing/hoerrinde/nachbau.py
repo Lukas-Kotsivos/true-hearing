@@ -10,7 +10,7 @@ import numpy as np
 from ..ohr import Schnecke
 from .kohorte import Kohorte
 from .laute import ZEICHEN, GRENZE, NR
-from .merkmale import Hoerrinde, boden_folgen, huellen_log, zusammensetzen, TAKT
+from .merkmale import Hoerrinde, boden_folgen, huellen_log, zusammensetzen, TAKT, LAUT_TAKT
 
 NEU_AB = 0.35                       # passt selbst das beste bekannte Wort schlechter (je Laut), ist es ein neues Wort
 VORLAUF_S = 0.1                     # Schneckenfilter brauchen etwas Vergangenheit (Einschwingen)
@@ -52,7 +52,7 @@ class Nachbau:
         self.letzte_spalte = log[:, -1] - boden[:, -1]
         p, _ = self.rinde.hoeren(eing)
         for k in p.argmax(-1):
-            self.t += 1 / TAKT
+            self.t += 1 / LAUT_TAKT
             self._zeichen(int(k), p)
 
     def _zeichen(self, k, p):

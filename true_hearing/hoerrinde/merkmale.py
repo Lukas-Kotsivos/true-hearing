@@ -65,35 +65,56 @@ def _torch():
     return torch
 
 
+LAUT_TAKT = TAKT // 2             # Laut-Ausgaben je Sekunde (20 ms): Laute dauern 50-150 ms, das reicht
+
+
 def netz_bauen(breite=192):
+    """Kleines lernendes Netz nach Vorbild der Hörrinde: Eingang je Zeitpunkt angleichen, zwei kurze Faltungen
+    (Klangmuster über Tonhöhe und Zeit, die zweite halbiert den Takt auf 50 je Sekunde), dann ein Gedächtnis über
+    etwa 300 ms (GRU), daraus 16 Lautmerkmale und die Laute samt Wortgrenze. Rechnet nur mit Vergangenheit."""
     torch = _torch()
     nn = torch.nn
-
-    class Kausal(nn.Module):
-        def __init__(self, ein, aus, k, d=1):
-            super().__init__()
-            self.pad = (k - 1) * d
-            self.c = nn.Conv1d(ein, aus, k, dilation=d)
-
-        def forward(self, x):                               # x (B, C, T), nur Vergangenheit
-            return self.c(nn.functional.pad(x, (self.pad, 0)))
+    F = nn.functional
 
     class Hoerrinde(nn.Module):
         def __init__(self):
             super().__init__()
-            self.a1 = nn.Sequential(Kausal(128, breite, 5), nn.GELU(), Kausal(breite, breite, 5, 2), nn.GELU())
+            self.norm = nn.LayerNorm(128)                   # Eingang je Zeitpunkt angleichen (Pegel, Streuung)
+            self.c1 = nn.Conv1d(128, breite, 5)
+            self.c2 = nn.Conv1d(breite, breite, 5, stride=2)
             self.stg = nn.GRU(breite, breite, num_layers=2, batch_first=True)
             self.merkmal = nn.Linear(breite, len(MERKMALE))
             self.laut = nn.Linear(breite + len(MERKMALE), len(ZEICHEN))
             m = torch.tensor([merkmale(z) if z in LAUTE else [0.0] * len(MERKMALE) for z in ZEICHEN])
             self.register_buffer("laut_merkmale", m)          # welche Merkmale gehören zu welchem Laut
 
-        def forward(self, x, zustand=None):                 # x (B, T, 128)
-            h = self.a1(x.transpose(1, 2)).transpose(1, 2)
+        def _kopf(self, h, zustand):
             h, zustand = self.stg(h, zustand)
             mk = self.merkmal(h)
-            laut = self.laut(torch.cat([h, torch.sigmoid(mk)], dim=-1))
-            return laut, mk, zustand
+            return self.laut(torch.cat([h, torch.sigmoid(mk)], dim=-1)), mk, zustand
+
+        def forward(self, x, zustand=None):                 # x (B, T, 128) -> (B, ceil(T/2), ...)
+            h = F.pad(self.norm(x).transpose(1, 2), (4, 0))
+            h = F.pad(F.gelu(self.c1(h)), (4, 0))
+            h = F.gelu(self.c2(h)).transpose(1, 2)
+            return self._kopf(h, zustand)
+
+        def strom(self, x, z=None):
+            """Stück für Stück hören, genau gleich wie forward über den ganzen Satz. z = Zustand vom letzten Stück."""
+            B, t = x.shape[0], x.shape[1]
+            if z is None:
+                z = (x.new_zeros(B, 128, 4), x.new_zeros(B, self.c1.out_channels, 4), 0, None)
+            xh, hh, n, g = z
+            xx = torch.cat([xh, self.norm(x).transpose(1, 2)], 2)
+            h1 = torch.cat([hh, F.gelu(self.c1(xx))], 2)  # Indizes n-4 .. n+t-1
+            s = 2 * ((n + 1) // 2) - n                      # erste Ausgabe beginnt bei gerader Stelle
+            if h1.shape[2] - s >= 5:
+                h = F.gelu(self.c2(h1[:, :, s:])).transpose(1, 2)
+                laut, mk, g = self._kopf(h, g)
+            else:
+                laut = x.new_zeros(B, 0, len(ZEICHEN))
+                mk = x.new_zeros(B, 0, len(MERKMALE))
+            return laut, mk, (xx[:, :, -4:], h1[:, :, -4:], n + t, g)
 
     return Hoerrinde()
 
@@ -110,10 +131,10 @@ class Hoerrinde:
         self.zustand = None
 
     def hoeren(self, eing):
-        """eing (T, 128) -> (Laut-Wahrscheinlichkeiten (T, Zeichen), Merkmale (T, 16))."""
+        """eing (T, 128) -> (Laut-Wahrscheinlichkeiten (T/2, Zeichen), Merkmale (T/2, 16)), 50 je Sekunde."""
         torch = _torch()
         with torch.no_grad():
-            laut, mk, self.zustand = self.netz(torch.from_numpy(eing)[None], self.zustand)
+            laut, mk, self.zustand = self.netz.strom(torch.from_numpy(eing)[None], self.zustand)
         return torch.softmax(laut[0], -1).numpy(), torch.sigmoid(mk[0]).numpy()
 
     def neu(self):
