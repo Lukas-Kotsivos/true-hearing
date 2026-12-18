@@ -6,9 +6,10 @@ import numpy as np
 from true_hearing.leitungen import ANNAHME, LEITUNGEN, TEILE
 from true_hearing.ohr.innenohr import Innenohr, _pegel_amplitude
 from true_hearing.ohr.mittelohr import Mittelohr
+from true_hearing.ohr.hoernerv_fasern import HOECHSTRATE, Hoerfasern
 from true_hearing.signal import RATE
 
-KLASSEN = {"mittelohr": Mittelohr, "innenohr": Innenohr}
+KLASSEN = {"mittelohr": Mittelohr, "innenohr": Innenohr, "hoernerv": Hoerfasern}
 
 
 def _stueckweise(teil, y, groessen):
@@ -114,3 +115,64 @@ def test_innenohr_stueckweise_gleich():
     ganz = o(y)
     stuecke = _stueckweise(o, y, [1, 15, 17, 160, 333, 1600, 7, 5000, RATE])
     assert np.abs(ganz - stuecke).max() < 1e-5 * np.abs(ganz).max()
+
+
+# --- Hörnerv -----------------------------------------------------------------------------------------------------
+_IO = Innenohr()
+_HF = Hoerfasern(_IO)
+_K = 40
+
+
+def _fasern(spl, f=None, s=0.4, vorlauf=1600):
+    f = f or _IO.mitten[_K]
+    _IO.neu()
+    _HF.neu()
+    y = np.concatenate([np.zeros(vorlauf, np.float32), _sinus(f, _pegel_amplitude(spl), s)])
+    return _HF(_IO(y, moc=0))
+
+
+def test_fasersorten_haben_gestaffelte_schwellen_und_bereiche():
+    leise = {s: r[_K, -3200:].mean() for s, r in _fasern(10).items()}
+    mittel = {s: r[_K, -3200:].mean() for s, r in _fasern(40).items()}
+    laut = {s: r[_K, -3200:].mean() for s, r in _fasern(70).items()}
+    assert leise["hoch"] > 60 + 50                  # empfindliche Fasern feuern schon bei 10 dB deutlich mehr
+    assert leise["niedrig"] < 5                     # unempfindliche noch nicht
+    assert mittel["hoch"] > 0.95 * HOECHSTRATE      # bei 40 dB sind die empfindlichen voll
+    assert laut["niedrig"] < 0.8 * HOECHSTRATE      # die unempfindlichen unterscheiden auch bei 70 dB noch
+    assert laut["niedrig"] > mittel["niedrig"] + 50
+
+
+def test_hoernerv_gewoehnt_sich_nach_dem_einsatz():
+    r = _fasern(60)["hoch"][_K]
+    je3ms = r[1600:1600 + 48 * 40].reshape(40, 48).mean(1)
+    dauer = r[-3200:].mean()
+    assert 2.0 < je3ms[:2].max() / dauer < 5.0      # Einsatz 2- bis 5-mal so stark
+    assert abs(je3ms[-5:].mean() / dauer - 1) < 0.15   # nach ~100 ms auf Dauerniveau
+
+
+def test_hoernerv_feuert_bis_1khz_im_takt():
+    def bindung(f):
+        k = int(np.argmin(abs(_IO.mitten - f)))
+        r = _fasern(50, _IO.mitten[k], vorlauf=0)["hoch"][k, 3200:]
+        phase = np.exp(2j * np.pi * _IO.mitten[k] * np.arange(3200, 3200 + r.size) / RATE)
+        return abs((r * phase).sum()) / r.sum()
+    assert bindung(300) > 0.4
+    assert bindung(4000) < 0.1
+
+
+def test_hoernerv_stueckweise_gleich():
+    y = (np.random.default_rng(2).standard_normal(RATE // 2) * _pegel_amplitude(65)).astype(np.float32)
+    io = Innenohr()
+    hz = io(y)
+    hf = Hoerfasern(io)
+    ganz = hf(hz)
+    hf.neu()
+    teile, i = [], 0
+    for n in [1, 15, 17, 160, 333, 1600, 7, RATE]:
+        if i >= hz.shape[1]:
+            break
+        teile.append(hf(hz[:, i:i + n]))
+        i += n
+    for s in ganz:
+        st = np.concatenate([t[s] for t in teile], 1)
+        assert np.abs(ganz[s] - st).max() < 1e-4 * np.abs(ganz[s]).max()

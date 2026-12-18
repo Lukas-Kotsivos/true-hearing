@@ -25,7 +25,7 @@ TEILE = {
     "mikrofon": "gebaut",
     "mittelohr": "gebaut",          # true_hearing/ohr/mittelohr.py (Stufe 1)
     "innenohr": "gebaut",           # true_hearing/ohr/innenohr.py (Stufe 1)
-    "hoernerv": "steckplatz",       # Stufe 2
+    "hoernerv": "gebaut",           # true_hearing/ohr/hoernerv_fasern.py (Stufe 2)
     "schneckenkern": "steckplatz",  # Stufe 3
     "olive": "steckplatz",          # Stufe 4
     "schleifenbahn": "steckplatz",  # Stufe 4
@@ -41,6 +41,8 @@ LEITUNGEN = [
             "Schwingung am ovalen Fenster: Gehörgang-Anhebung um 3 kHz, Mittelohr-Bandpass, Steigbügelreflex"),
     Leitung("innenohr.haarzellen", "innenohr", "hoernerv", 16000, "64 Orte, >= 0",
             "Signal der inneren Haarzellen je Ort (gleichgerichtet, Feinstruktur bis ~1 kHz)"),
+    Leitung("hoernerv.fasern", "hoernerv", "schneckenkern", 16000, "je Sorte 64 Orte, 0..~800 Spitzen/s",
+            "Feuerrate je Ort für drei Fasersorten (hohe, mittlere, niedrige Grundaktivität), im Takt der Schwingung"),
     Leitung("olive.moc_staerke", "olive", "innenohr", 1000, "0..2",
             "Rückmeldung an die äußeren Haarzellen: wie stark die Verstärkung im Dauerlärm zurückgenommen wird",
             rueck=True, bis_dahin="Innenohr rechnet die Lärm-Rückmeldung selbst mit Stärke 1"),
@@ -55,6 +57,7 @@ LEITUNGEN = [
 ANNAHME = {
     "mittelohr": {"mittelohr.schwingung": "Rückgabe", "mikrofon.ton": "y", "hirnstamm.reflex_staerke": "reflex_oben"},
     "innenohr": {"mittelohr.schwingung": "y", "olive.moc_staerke": "moc", "innenohr.haarzellen": "Rückgabe"},
+    "hoernerv": {"innenohr.haarzellen": "haarzellen", "hoernerv.fasern": "Rückgabe"},
 }
 
 
