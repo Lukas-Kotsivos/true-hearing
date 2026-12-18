@@ -4,7 +4,7 @@
 
 Ein Modell des menschlichen Hörwegs für KI-Systeme, Station für Station nach dem Gehirn gebaut: Ohr, Schnecke, Hörnerv, Hirnstamm, Thalamus sowie linke und rechte Hörrinde. Läuft auf einem normalen Prozessor, nur mit numpy.
 
-True Hearing ist ein Schwesterprojekt von [Anima](https://github.com/eltkeyyy/anima) und dient dort als Hörmodul. Ziel ist, die *Funktion* jeder Station nachzubilden, nicht ihren biologischen Aufbau.
+True Hearing ist ein Schwesterprojekt von [Anima](https://github.com/Lukas-Kotsivos/anima) und dient dort als Hörmodul. Ziel ist, die *Funktion* jeder Station nachzubilden, nicht ihren biologischen Aufbau.
 
 ## Warum zwei Hälften
 
@@ -87,7 +87,7 @@ Siehe [englische Fassung](README.md#sources).
 
 ## Lizenz und Nutzung
 
-True Hearing ist ein Schwesterprojekt von [Anima](https://github.com/eltkeyyy/anima). Es darf von Privatpersonen und für die Forschung frei genutzt werden, aber nicht, um damit Geld zu verdienen.
+True Hearing ist ein Schwesterprojekt von [Anima](https://github.com/Lukas-Kotsivos/anima). Es darf von Privatpersonen und für die Forschung frei genutzt werden, aber nicht, um damit Geld zu verdienen.
 
 - Erlaubt: Code nutzen, untersuchen und verändern, darauf aufbauen und mitbauen, für private Zwecke, Bildung und Forschung, auch an Hochschulen, öffentlichen Forschungseinrichtungen und in gemeinnützigen Organisationen.
 - Nicht erlaubt: kommerzielle Nutzung, etwa Verkauf, bezahlte Dienste oder Einsatz in Produkten von Unternehmen.

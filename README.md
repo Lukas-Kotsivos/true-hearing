@@ -4,7 +4,7 @@
 
 A model of the human hearing pathway for AI systems, built station by station after the brain: ear, cochlea, auditory nerve, brainstem, thalamus, and a left and a right auditory cortex. It runs on a normal CPU with numpy only.
 
-True Hearing is a sister project of [Anima](https://github.com/eltkeyyy/anima), where it serves as the hearing module. The goal is to reproduce the *function* of each station, not its biological structure.
+True Hearing is a sister project of [Anima](https://github.com/Lukas-Kotsivos/anima), where it serves as the hearing module. The goal is to reproduce the *function* of each station, not its biological structure.
 
 ## Why two hemispheres
 
@@ -101,7 +101,7 @@ A speech recognition service for the word field can be set with `TRUE_HEARING_WO
 
 ## License and use
 
-True Hearing is a sister project of [Anima](https://github.com/eltkeyyy/anima). It may be used freely by private individuals and for research, but not to make money.
+True Hearing is a sister project of [Anima](https://github.com/Lukas-Kotsivos/anima). It may be used freely by private individuals and for research, but not to make money.
 
 - Allowed: using, studying and changing the code, building on it and contributing, for private, educational and research purposes, including at universities, public research institutions and non-profit organisations.
 - Not allowed: commercial use, such as selling, paid services or use in a company's products.
